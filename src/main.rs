@@ -1813,6 +1813,29 @@ fn parse_ym(raw: &str) -> Option<(i32, i32)> {
 mod tests {
     use super::*;
     #[test]
+    fn 出差日只加工资天数不进奉献和月均() {
+        use serde_json::{json, Map, Value};
+
+        let mut days: Map<String, Value> = Map::new();
+        // 第 1 天：出差且没打卡
+        days.insert("1".into(), json!({"note": "出差", "start": "", "end": ""}));
+        // 第 2 天：出差且有打卡，工时不进奉献也不进月均
+        days.insert("2".into(), json!({"note": "出差", "start": "09:00:00", "end": "20:00:00"}));
+        // 第 3 天：普通出勤，用来对照奉献与月均的口径
+        days.insert("3".into(), json!({"note": "", "start": "09:00:00", "end": "18:00:00"}));
+
+        let (_first, _second, stats) = crate::compute::build_month(&days, 2026, 9, 0.0);
+
+        // 两天出差都算工资天数，没打卡也算
+        assert!((stats.pay_days - 3.0).abs() < 1e-9, "工资天数 = {}", stats.pay_days);
+        // 第 3 天 09:00–18:00 扣掉午休和傍晚休息后，有效工时是 7 小时，奉献 = 7 - 8 = -1。
+        // 出差那天 09:00–20:00 是 9 小时，若进了奉献，这里就会变成 0。
+        assert!((stats.dedication + 1.0).abs() < 1e-9, "奉献工时 = {}", stats.dedication);
+        // 月均只算第 3 天：7 小时 / 1 天；出差日若计入，这里会被拉高
+        assert!((stats.monthly_avg - 7.0).abs() < 1e-9, "月均 = {}", stats.monthly_avg);
+    }
+
+    #[test]
     fn 密码不许被改写() {
         // 空格、中文、全角符号、emoji 都得原样保留，少一个字符就是另一个密码
         let cases = [

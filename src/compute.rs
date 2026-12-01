@@ -172,10 +172,9 @@ pub fn build_month(
                 stats.pay_days += 1.0 - leave_hours / 8.0;
             }
         } else if is_trip {
+            // 出差：不管有没有打卡都给一天工资天数；
+            // 当天的工时不参与奉献工时，也不参与月均工时
             stats.pay_days += 1.0;
-            if punched {
-                stats.dedication += (raw_hours - 8.0).max(0.0);
-            }
         } else if punched {
             stats.pay_days += 1.0 - leave_hours / 8.0;
             stats.dedication += raw_hours - 8.0;
