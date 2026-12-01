@@ -2,7 +2,7 @@
 ;
 ; 编译：
 ;   ISCC.exe /DAppVersion=2.1.0 packaging\installer.iss
-; 产物：dist\cywh-install.exe
+; 产物：dist\cywh-install-<版本>.exe
 ;
 ; 安装目录默认 %LOCALAPPDATA%\Programs\工时记录，安装向导里可以改；
 ; 安装到所有用户时改用 Program Files，会走 UAC。
@@ -42,7 +42,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 
 OutputDir=..\dist
-OutputBaseFilename=cywh-install
+OutputBaseFilename=cywh-install-{#AppVersion}
 SetupIconFile=..\ui\app.ico
 UninstallDisplayIcon={app}\{#AppExeName}
 UninstallDisplayName={#AppName}

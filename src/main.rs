@@ -1399,7 +1399,7 @@ fn start_download(win: AppWindow, state: Shared) {
     let dir = state.lock().unwrap().home.join("update");
     let weak = win.as_weak();
     std::thread::spawn(move || {
-        let dest = dir.join(update::ASSET_NAME);
+        let dest = dir.join(update::DOWNLOAD_NAME);
         let total = info.size.max(1) as f64;
         let progress_weak = weak.clone();
         let result = update::download(&info.url, &dest, cancel.clone(), |got| {

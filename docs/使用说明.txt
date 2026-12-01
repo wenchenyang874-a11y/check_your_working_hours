@@ -8,7 +8,7 @@
 安装
 ----
 
-双击 cywh-install.exe，按向导下一步即可。
+双击 cywh-install-X.Y.Z.exe，按向导下一步即可。
 
 - 默认装在当前用户的 %LOCALAPPDATA%\Programs\CYWH，不需要管理员权限
 - 安装向导里有「选择目标位置」这一步，想装到别的盘或别的目录，点「浏览」改就行

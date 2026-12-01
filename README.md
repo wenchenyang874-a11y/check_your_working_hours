@@ -31,7 +31,7 @@ Rust + Slint 写的原生 Windows 桌面程序，编译产物是一个绿色 exe
 
 ## 安装与卸载
 
-发布版是一个安装包 `cywh-install.exe`（Inno Setup 打包）：
+发布版是一个安装包 `cywh-install-X.Y.Z.exe`（Inno Setup 打包）：
 
 - 默认装到当前用户的 `%LOCALAPPDATA%\Programs\CYWH`，不需要管理员权限
 - 安装向导里可以选择安装位置；选择「为所有用户安装」会装到 Program Files，走 UAC
@@ -62,7 +62,7 @@ release 配置开了 `opt-level=z`、`lto`、`strip`、`panic=abort`，大约一
 powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 ```
 
-它会跑测试、编译 release、用 Inno Setup 打 `dist\cywh-install.exe`，再打便携包和源码包两个压缩包。
+它会跑测试、编译 release、用 Inno Setup 打 `dist\cywh-install-X.Y.Z.exe`，再打便携包和源码包两个压缩包。
 需要装 Inno Setup 6（编译器 `ISCC.exe` 默认在 `%LOCALAPPDATA%\Programs\Inno Setup 6`）。
 
 之后提交、打标签、推代码，在 GitHub 上发 Release 并上传三个文件。

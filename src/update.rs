@@ -10,8 +10,17 @@ use std::sync::Arc;
 
 pub const REPO: &str = "wenchenyang874-a11y/check_your_working_hours";
 pub const REPO_PAGE: &str = "https://github.com/wenchenyang874-a11y/check_your_working_hours";
-/// 发布时上传的安装包文件名
-pub const ASSET_NAME: &str = "cywh-install.exe";
+/// 安装包基础名；发布时文件名会带版本后缀，例如 cywh-install-2.2.0.exe
+pub const ASSET_PREFIX: &str = "cywh-install";
+/// 下载到本地时用的文件名
+pub const DOWNLOAD_NAME: &str = "cywh-install.exe";
+
+
+/// 附件名是否像安装包（兼容带版本后缀和早期的无后缀命名）
+pub fn is_installer_asset(name: &str) -> bool {
+    let lower = name.trim().to_ascii_lowercase();
+    lower.starts_with(ASSET_PREFIX) && lower.ends_with(".exe")
+}
 
 #[derive(Clone, Debug)]
 pub struct UpdateInfo {
@@ -114,23 +123,26 @@ fn parse_release(json: &str, current: &str) -> Result<Option<UpdateInfo>, String
         .cloned()
         .unwrap_or_default();
 
-    let pick = |wanted: &str| -> Option<&Value> {
-        assets.iter().find(|a| {
-            a.get("name")
-                .and_then(|n| n.as_str())
-                .map(|n| n.eq_ignore_ascii_case(wanted))
-                .unwrap_or(false)
-        })
+    let name_of = |a: &Value| -> String {
+        a.get("name")
+            .and_then(|n| n.as_str())
+            .unwrap_or("")
+            .to_string()
     };
 
-    let asset = pick(ASSET_NAME).or_else(|| {
-        assets.iter().find(|a| {
-            a.get("name")
-                .and_then(|n| n.as_str())
-                .map(|n| n.ends_with(".zip"))
-                .unwrap_or(false)
-        })
-    });
+    // 先找不带版本后缀的旧名字，再找 cywh-install-<版本>.exe
+    let asset = assets
+        .iter()
+        .find(|a| name_of(a).eq_ignore_ascii_case("cywh-install.exe"))
+        .or_else(|| assets.iter().find(|a| is_installer_asset(&name_of(a))))
+        .or_else(|| {
+            assets.iter().find(|a| {
+                a.get("name")
+                    .and_then(|n| n.as_str())
+                    .map(|n| n.ends_with(".zip"))
+                    .unwrap_or(false)
+            })
+        });
 
     let Some(asset) = asset else {
         return Err("这个版本没有可下载的安装包".into());
@@ -263,6 +275,24 @@ mod tests {
         assert_eq!(info.url, "https://x/cywh-install.exe");
         assert_eq!(info.size, 12345);
         assert_eq!(info.notes, "更新说明");
+    }
+
+    #[test]
+    fn 认带版本后缀的安装包() {
+        let json = r#"{
+            "tag_name": "v9.0.0",
+            "body": "",
+            "assets": [
+                {"name": "CYWH-v9.0.0.zip", "browser_download_url": "https://x/a.zip", "size": 10},
+                {"name": "cywh-install-9.0.0.exe", "browser_download_url": "https://x/cywh-install-9.0.0.exe", "size": 999}
+            ]
+        }"#;
+        let info = parse_release(json, "2.1.0").unwrap().unwrap();
+        assert_eq!(info.url, "https://x/cywh-install-9.0.0.exe");
+        assert_eq!(info.size, 999);
+        assert!(is_installer_asset("cywh-install-1.2.3.exe"));
+        assert!(is_installer_asset("cywh-install.exe"));
+        assert!(!is_installer_asset("CYWH-v1.2.3.zip"));
     }
 
     #[test]

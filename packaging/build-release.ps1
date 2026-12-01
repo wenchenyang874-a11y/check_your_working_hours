@@ -54,7 +54,7 @@ if (-not $iscc) {
     Write-Host "打安装包…"
     & $iscc "/DAppVersion=$version" "packaging\installer.iss" | Out-Host
     if ($LASTEXITCODE -ne 0) { throw "安装包编译失败" }
-    if (-not (Test-Path "dist\cywh-install.exe")) { throw "没有产出 dist\cywh-install.exe" }
+    if (-not (Test-Path "dist\cywh-install-$version.exe")) { throw "没有产出 dist\cywh-install-$version.exe" }
 }
 
 # 便携包：exe + 使用说明
@@ -82,7 +82,7 @@ Compress-Archive -Path $srcDir -DestinationPath $sourceZip -CompressionLevel Opt
 
 Write-Host ""
 Write-Host "产物："
-Get-ChildItem "dist\cywh-install.exe", $runtimeZip, $sourceZip |
+Get-ChildItem "dist\cywh-install-$version.exe", $runtimeZip, $sourceZip |
     Select-Object Name, @{ n = "大小MB"; e = { [math]::Round($_.Length / 1MB, 2) } } |
     Format-Table -AutoSize | Out-Host
 

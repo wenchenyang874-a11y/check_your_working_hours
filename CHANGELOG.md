@@ -16,6 +16,13 @@
 
 ## [未发布]
 
+## [2.2.0] - 2026-12-01
+
+### 变更
+
+- 安装包文件名带上版本后缀，改成 `cywh-install-X.Y.Z.exe`，同一目录下不会互相覆盖
+- 客户端查找安装包时改为按 `cywh-install` 前缀匹配，同时兼容早期不带版本后缀的命名
+
 ## [2.1.0] - 2026-12-01
 
 ### 新增
@@ -95,7 +102,8 @@
 - Excel 导入导出，一个月一个工作表
 - 工号记忆
 
-[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.1.0...HEAD
+[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.2.0...HEAD
+[2.2.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.2.0
 [2.1.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.1.0
 [2.0.2]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.2
 [2.0.1]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.1
