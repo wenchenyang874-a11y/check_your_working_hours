@@ -16,12 +16,14 @@ cargo build                # debug，约 10 秒
 cargo build --release      # release，约 1.5 分钟，产物 target\release\CYWH.exe
 ```
 
-**编译前先关掉正在运行的程序**，否则链接会失败并报 `拒绝访问。 (os error 5)`：
+**编译前不需要关掉正在运行的程序**：用户跑的安装版/便携版和 `target\release\CYWH.exe` 是两个文件，互不影响。
+只有编译时真的报 `拒绝访问。 (os error 5)`，才说明有个实例正在运行这份编译产物，这时只关那一个：
 
 ```powershell
-Get-Process CYWH -ErrorAction SilentlyContinue | Stop-Process -Force
+(Get-Process CYWH -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq (Resolve-Path "target\release\CYWH.exe").Path }) |
+    Stop-Process -Force
 ```
-
 界面要肉眼确认时，用现成的截图脚本（先启动程序）：
 
 ```powershell
