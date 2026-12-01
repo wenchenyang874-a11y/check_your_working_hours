@@ -30,7 +30,7 @@ mod imp {
 
     /// 按窗口标题找到自己的主窗口
     fn own_window() -> Hwnd {
-        unsafe { FindWindowW(std::ptr::null(), wide("工时记录").as_ptr()) }
+        unsafe { FindWindowW(std::ptr::null(), wide("CYWH").as_ptr()) }
     }
 
     /// 当前窗口是否挂着输入法上下文

@@ -1,4 +1,4 @@
-﻿# 工时记录
+﻿# CYWH
 
 从云创 HR（`yunchuang.talkweb.com.cn`）拉取考勤打卡数据，自动算出工时与工资天数的小工具。
 Rust + Slint 写的原生 Windows 桌面程序，编译产物是一个绿色 exe，不用安装，也不依赖浏览器。
@@ -14,6 +14,8 @@ Rust + Slint 写的原生 Windows 桌面程序，编译产物是一个绿色 exe
 - 「备注」列可编辑；「工资天数修正」可填调整值
 - Excel 导入导出，一个月一个工作表
 - 右下角气泡提示同步结果，悬停不消失，点开可以看完整内容
+- 顶栏左侧有 GitHub 图标按钮，点击打开项目仓库
+- 「检查更新」按钮会在启动后和每 6 小时自动查 GitHub Releases；发现新版本时按钮变红显示「有更新~」，点一下自动下载安装包（可取消），下载完自动拉起安装程序覆盖安装
 
 ## 统计口径
 
@@ -26,6 +28,16 @@ Rust + Slint 写的原生 Windows 桌面程序，编译产物是一个绿色 exe
 整天请假的日子，分子和分母都不计，所以月均工时和 HR 系统报表会有零点几小时的差异（系统那边把整天请假按 8 小时算进总量）。这个差异是刻意的，不是 bug。
 
 工时窗口：`05:00–12:00`、`13:30–17:30`、`18:00–次日 05:00`，中午和傍晚的两段休息不计。
+
+## 安装与卸载
+
+发布版是一个安装包 `cywh-install.exe`（Inno Setup 打包）：
+
+- 默认装到当前用户的 `%LOCALAPPDATA%\Programs\CYWH`，不需要管理员权限
+- 安装向导里可以选择安装位置；选择「为所有用户安装」会装到 Program Files，走 UAC
+- 自动创建开始菜单和桌面快捷方式，并登记到「应用和功能」
+- 卸载：开始菜单的「卸载 CYWH」、「应用和功能」里卸载，或安装目录下的 `unins000.exe`
+- 卸载不会删数据，`%LOCALAPPDATA%\工时工具` 需要手动清理
 
 ## 编译
 
@@ -42,17 +54,19 @@ release 配置开了 `opt-level=z`、`lto`、`strip`、`panic=abort`，大约一
 
 ## 发版
 
-版本号要同时改三处：`Cargo.toml` 的 `version`、`build.rs` 里的 `ProductVersion` / `FileVersion` 字符串、以及 `build.rs` 里两个 `set_version_info` 的数字（`0x0002_0001_0000_0000` 对应 2.0.1）。
+版本号要同时改三处：`Cargo.toml` 的 `version`、`build.rs` 里的 `ProductVersion` / `FileVersion` 字符串、以及 `build.rs` 里两个 `set_version_info` 的数字（`0x0002_0001_0000_0000` 对应 2.1.0）。
+
+改好版本号以后，一条命令出全部产物：
 
 ```powershell
-cargo test                                              # 先过测试
-cargo build --release
-# 运行包：exe + 使用说明
-# 源码包：源码 + 字体 + 说明，排除 target 和 dist
-Compress-Archive -Path dist\工时工具-vX.Y.Z -DestinationPath dist\工时工具-vX.Y.Z.zip
-Compress-Archive -Path dist\工时工具-源码-vX.Y.Z -DestinationPath dist\工时工具-源码-vX.Y.Z.zip
-git commit -am "vX.Y.Z ..."; git tag -a vX.Y.Z -m "vX.Y.Z ..."
+powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 ```
+
+它会跑测试、编译 release、用 Inno Setup 打 `dist\cywh-install.exe`，再打便携包和源码包两个压缩包。
+需要装 Inno Setup 6（编译器 `ISCC.exe` 默认在 `%LOCALAPPDATA%\Programs\Inno Setup 6`）。
+
+之后提交、打标签、推代码，在 GitHub 上发 Release 并上传三个文件。
+
 
 ## 数据位置
 
@@ -81,6 +95,8 @@ src\md5.rs        MD5，接口签名用
 ui\app-window.slint  主界面
 ui\theme.slint       配色与通用控件
 ui\fonts\            内嵌字体
+packaging\               安装包脚本（Inno Setup）与发版脚本
+docs\                    使用说明、踩坑记录
 ```
 
 ## 文档

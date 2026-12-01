@@ -1,4 +1,4 @@
-# 更新日志
+﻿# 更新日志
 
 本文件记录项目中所有值得用户注意的变更。
 
@@ -15,6 +15,26 @@
 - **安全**：安全相关的修补
 
 ## [未发布]
+
+## [2.1.0] - 2026-12-01
+
+### 新增
+
+- 提供安装包 `cywh-install.exe`（Inno Setup）：安装到固定目录，向导里可以自选安装位置
+- 安装时自动创建开始菜单和桌面快捷方式，并登记到「应用和功能」，可正常卸载
+- 升级安装时自动关闭正在运行的旧版本，不需要用户手动退出
+- 默认按当前用户安装，不需要管理员权限
+- 顶栏新增 GitHub 图标按钮，点击打开项目仓库
+- 顶栏新增「检查更新」按钮：启动 6 秒后自动检查，之后每 6 小时一次；发现新版本时按钮变红并显示「有更新~」
+- 点「有更新~」自动下载安装包，复用底部进度条显示百分比，可随时取消；下载完成后自动打开安装包，由安装程序关闭旧版本并覆盖安装
+
+### 变更
+
+- 应用名称、exe 文件名、安装目录、开始菜单与卸载项统一为 CYWH；本地数据目录仍是 `%LOCALAPPDATA%\工时工具`，避免已有数据丢失
+- 顶栏按钮加按下反馈：按下时轻微缩小并加深底色
+- 检查更新的网络请求加了 `--http1.1`、`--ssl-no-revoke` 并重试三次，缓解系统 curl 偶发的握手失败
+- 发版流程固化到 `packaging/build-release.ps1`，一条命令完成测试、编译、打安装包和两个压缩包
+- 使用说明移入仓库 `docs/使用说明.txt`，随源码一起维护
 
 ## [2.0.2] - 2026-12-01
 
@@ -75,7 +95,8 @@
 - Excel 导入导出，一个月一个工作表
 - 工号记忆
 
-[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.0.2...HEAD
+[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.1.0...HEAD
+[2.1.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.1.0
 [2.0.2]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.2
 [2.0.1]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.1
 [2.0.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.0

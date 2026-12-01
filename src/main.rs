@@ -7,6 +7,7 @@ mod excel;
 mod filedlg;
 mod holidays;
 mod md5;
+mod update;
 mod store;
 
 
@@ -40,6 +41,8 @@ struct AppState {
     login_pass_caret: usize,
     login_code_caret: usize,
     picker_ym: String,
+    update_info: Option<update::UpdateInfo>,
+    download_cancel: Option<Arc<std::sync::atomic::AtomicBool>>,
     picker_caret: usize,
 }
 
@@ -70,11 +73,66 @@ fn main() -> Result<(), slint::PlatformError> {
         login_code_caret: 0,
         picker_ym: String::new(),
         picker_caret: 0,
+        update_info: None,
+        download_cancel: None,
     }));
 
     // 首次渲染
     render_month(&window, &state);
     refresh_account(&window, &state);
+
+    // 调试用：伪装有更新 / 下载中，方便截图
+    if std::env::args().any(|a| a == "--update-ui") {
+        window.set_update_available(true);
+        window.set_update_version("9.9.9".into());
+    }
+    // 调试用：把更新地址指到本地一个安装包，验证下载和拉起安装程序
+    if let Some(arg) = std::env::args().find(|a| a.starts_with("--fake-update-file=")) {
+        let path = arg.trim_start_matches("--fake-update-file=").to_string();
+        let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
+        let url = format!("file:///{}", path.replace('\\', "/"));
+        {
+            let mut st = state.lock().unwrap();
+            st.update_info = Some(update::UpdateInfo {
+                version: "9.9.9".to_string(),
+                notes: String::new(),
+                url,
+                size,
+            });
+        }
+        window.set_update_available(true);
+        window.set_update_version("9.9.9".into());
+    }
+
+    if std::env::args().any(|a| a == "--pressed-ui") {
+        window.set_pressed_demo(true);
+    }
+    if std::env::args().any(|a| a == "--check-now") {
+        let weak = window.as_weak();
+        let st = state.clone();
+        std::thread::spawn(move || run_update_check(weak, st, true));
+    }
+
+    if std::env::args().any(|a| a == "--downloading") {
+        window.set_update_available(true);
+        window.set_downloading(true);
+        window.set_progress_visible(true);
+        window.set_progress_value(0.42);
+        window.set_progress_text("正在下载 v9.9.9…".into());
+    }
+
+    // 后台定时检查更新：启动后等几秒查一次，之后每 6 小时一次
+    {
+        let weak = window.as_weak();
+        let st = state.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_secs(6));
+            loop {
+                run_update_check(weak.clone(), st.clone(), false);
+                std::thread::sleep(std::time::Duration::from_secs(6 * 3600));
+            }
+        });
+    }
 
     // 调试用：直接弹出提示框
     if std::env::args().any(|a| a == "--notice") {
@@ -596,6 +654,37 @@ fn main() -> Result<(), slint::PlatformError> {
             let y = raw.trim().parse::<i32>().unwrap_or(win.get_picker_year()).clamp(2015, 2035);
             win.set_picker_year(y);
             win.set_picker_year_text(format!("{y}").into());
+        });
+    }
+
+    // ---------- GitHub 仓库 / 检查更新 / 下载 ----------
+    {
+        window.on_open_repo(|| { open_url(update::REPO_PAGE); });
+    }
+    {
+        let w = window.as_weak();
+        let s = state.clone();
+        window.on_check_update(move || {
+            let Some(win) = w.upgrade() else { return };
+            let weak = win.as_weak();
+            let st = s.clone();
+            std::thread::spawn(move || run_update_check(weak, st, true));
+        });
+    }
+    {
+        let w = window.as_weak();
+        let s = state.clone();
+        window.on_start_update(move || {
+            let Some(win) = w.upgrade() else { return };
+            start_download(win, s.clone());
+        });
+    }
+    {
+        let s = state.clone();
+        window.on_cancel_download(move || {
+            if let Some(flag) = s.lock().unwrap().download_cancel.take() {
+                flag.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
         });
     }
 
@@ -1240,6 +1329,111 @@ static TOASTS: Mutex<Vec<ToastItem>> = Mutex::new(Vec::new());
 /// 当前被鼠标悬停的气泡 id，其他气泡照常计时
 static TOAST_HOVERED: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 static TOAST_NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+
+/// 用系统默认程序打开链接
+fn open_url(url: &str) {
+    let mut cmd = std::process::Command::new("cmd");
+    cmd.args(["/C", "start", "", url]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let _ = cmd.spawn();
+}
+
+/// 查一次更新并更新界面（在后台线程里调用）
+fn run_update_check(win: slint::Weak<AppWindow>, state: Shared, manual: bool) {
+    let result = update::fetch_latest();
+    let _ = slint::invoke_from_event_loop(move || {
+        let Some(win) = win.upgrade() else { return };
+        match result {
+            Ok(Some(info)) => {
+                let version = info.version.clone();
+                {
+                    let mut st = state.lock().unwrap();
+                    st.update_info = Some(info);
+                }
+                win.set_update_version(version.clone().into());
+                win.set_update_available(true);
+                set_status(&win, &format!("发现新版本 v{version}，点「有更新~」下载"), 1);
+            }
+            Ok(None) => {
+                win.set_update_available(false);
+                if manual {
+                    set_status(
+                        &win,
+                        &format!("已是最新版本 v{}", update::current_version()),
+                        1,
+                    );
+                }
+            }
+            Err(err) => {
+                if manual {
+                    set_status(&win, &err, 2);
+                } else {
+                    let home = state.lock().unwrap().home.clone();
+                    store::log(&home, &format!("后台检查更新失败：{err}"));
+                }
+            }
+        }
+    });
+}
+
+/// 下载安装包，完成后拉起安装程序并退出
+fn start_download(win: AppWindow, state: Shared) {
+    let info = { state.lock().unwrap().update_info.clone() };
+    let Some(info) = info else {
+        set_status(&win, "还没有可用的更新", 2);
+        return;
+    };
+
+    let cancel = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    state.lock().unwrap().download_cancel = Some(cancel.clone());
+
+    win.set_downloading(true);
+    win.set_progress_value(0.0);
+    win.set_progress_text(format!("正在下载 v{}…", info.version).into());
+    win.set_progress_visible(true);
+
+    let dir = state.lock().unwrap().home.join("update");
+    let weak = win.as_weak();
+    std::thread::spawn(move || {
+        let dest = dir.join(update::ASSET_NAME);
+        let total = info.size.max(1) as f64;
+        let progress_weak = weak.clone();
+        let result = update::download(&info.url, &dest, cancel.clone(), |got| {
+            let value = (got as f64 / total).clamp(0.0, 1.0) as f32;
+            let w = progress_weak.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                if let Some(win) = w.upgrade() {
+                    win.set_progress_value(value);
+                }
+            });
+        });
+
+        let _ = slint::invoke_from_event_loop(move || {
+            let Some(win) = weak.upgrade() else { return };
+            win.set_downloading(false);
+            win.set_progress_visible(false);
+            match result {
+                Ok(()) => {
+                    set_status(&win, "下载完成，正在打开安装包…", 1);
+                    let mut cmd = std::process::Command::new(&dest);
+                    #[cfg(windows)]
+                    {
+                        use std::os::windows::process::CommandExt;
+                        cmd.creation_flags(0x0800_0000);
+                    }
+                    let _ = cmd.spawn();
+                    std::thread::sleep(std::time::Duration::from_millis(700));
+                    std::process::exit(0);
+                }
+                Err(err) => set_status(&win, &err, 2),
+            }
+        });
+    });
+}
 
 fn set_status(win: &AppWindow, text: &str, tone: i32) {
     // 进度类消息不弹气泡，只在按钮上体现；气泡只报完成和失败

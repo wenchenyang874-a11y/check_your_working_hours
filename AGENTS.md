@@ -11,23 +11,23 @@ Rust + Slint 的 Windows 桌面程序，从云创 HR 拉考勤、算工时。界
 ## 常用命令
 
 ```powershell
-cargo test                 # 13 个测试，改动提交前必须过
+cargo test                 # 18 个测试，改动提交前必须过
 cargo build                # debug，约 10 秒
-cargo build --release      # release，约 1.5 分钟，产物 target\release\gongshi.exe
+cargo build --release      # release，约 1.5 分钟，产物 target\release\CYWH.exe
 ```
 
 **编译前先关掉正在运行的程序**，否则链接会失败并报 `拒绝访问。 (os error 5)`：
 
 ```powershell
-Get-Process gongshi -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-Process CYWH -ErrorAction SilentlyContinue | Stop-Process -Force
 ```
 
 界面要肉眼确认时，用现成的截图脚本（先启动程序）：
 
 ```powershell
-Start-Process target\debug\gongshi.exe
+Start-Process target\debug\CYWH.exe
 Start-Sleep -Seconds 5
-& Z:\my_work\temp\shot.ps1 -ProcessName gongshi -OutFile Z:\my_work\temp\check.png
+& Z:\my_work\temp\shot.ps1 -ProcessName CYWH -OutFile Z:\my_work\temp\check.png
 ```
 
 程序内置了一些调试开关，方便直接看某个界面状态：`--show-login`（登录面板）、`--picker`（年月面板）、`--toast`（气泡）、`--progress`、`--sync`、`--range`、`--notice`（提示框）、`--fake`（假数据）。
@@ -52,6 +52,7 @@ Start-Sleep -Seconds 5
 | `src/store.rs` | 本地文件读写 | 路径常量集中在 `home()` |
 | `ui/app-window.slint` | 主界面 | 单文件 1400+ 行，按注释分段找 |
 | `ui/theme.slint` | 配色、`AppButton`、`Cell`、`Field`、`KeyField` 等通用件 | 通用件改动会波及全界面 |
+| `packaging/installer.iss` | Inno Setup 安装包脚本 | 改了安装目录策略或快捷方式要同步 README |
 
 数据文件都在 `%LOCALAPPDATA%\工时工具\`，其中 `session.json` 含令牌，不要打印内容。
 
@@ -62,6 +63,14 @@ Start-Sleep -Seconds 5
 - 输入框一律用原生 `TextInput`（它会启用系统输入法，这是有意为之）。不要再用自绘的 `FocusScope` 假输入框——`KeyField` / `KeyBox` 是那套方案的遗留物，只在历史代码里出现，**不要仿照它们写新的**。
 - 动效风格：悬停时底色、描边、轻微放大、阴影，`140ms` 左右；不要加位移和旋转。
 - 改完 `.slint` 必须编译一次，Slint 的报错位置有时指向文件开头，实际错误在中间，看错误行号而不是第一条消息。
+
+## 自动更新
+
+- 更新源是 GitHub Releases：`src/update.rs` 查 `releases/latest`，只认名为 `cywh-install.exe` 的附件；发布时附件名必须一致，否则客户端报「没有可下载的安装包」。
+- 版本比较只看 `major.minor.patch`，忽略标签的 `v` 前缀；`Cargo.toml` 的版本必须和最新 Release 的 tag 对得上，否则会反复提示更新。
+- 下载到 `%LOCALAPPDATA%\工时工具\update\` 后自动拉起安装包并退出；关闭旧进程和覆盖文件由安装程序负责，应用侧不要自己替换 exe。
+- 请求统一带 `--http1.1 --ssl-no-revoke` 并重试三次，这台机器上系统 curl 偶发 schannel 握手失败，去掉之后后台检查会随机失败。
+- 界面验证用的调试开关：`--update-ui`（伪装有更新）、`--downloading`（伪装下载到 42%）、`--pressed-ui`（强制按钮按下态）、`--check-now`（启动即检查一次）、`--fake-update-file=路径`（把更新地址指到本地安装包，用来验证下载和拉起安装程序）。
 
 ## 接口约定
 
@@ -82,12 +91,14 @@ Start-Sleep -Seconds 5
 
 ## 发版清单
 
-1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.0.1 对应 `0x0002_0001_0000_0000`）。
-2. 改 `CHANGELOG.md`：把「未发布」改成 `[X.Y.Z] - YYYY-MM-DD`，正文按 Keep a Changelog 的分类写清用户能感知的变更；文末补该版本的链接，并新开一个空的「未发布」。
-3. `cargo test` 全绿，`cargo build --release` 出包。
-4. 打两个压缩包：运行包（exe + 使用说明）、源码包（源码 + 字体 + 说明 + LICENSE）。源码包要能独立编译，发之前最好解压到临时目录真编一遍。
-5. `git commit` + `git tag -a vX.Y.Z`，推 `main` 和标签。
-6. 在 GitHub 上发 Release，正文直接摘 CHANGELOG 对应小节，附件传上面两个压缩包（资产名用 ASCII，例如 `gongshi-X.Y.Z-win64.zip`）。
+1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.1.0 对应 `0x0002_0001_0000_0000`）。
+2. 改 `CHANGELOG.md`：把「未发布」改成 `[X.Y.Z] - YYYY-MM-DD`，文末补该版本的链接，并新开一个空的「未发布」。
+3. 跑 `powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1`：它会跑测试、编译 release、用 Inno Setup 打 `dist\cywh-install.exe`，再打便携包和源码包。脚本会先结束正在运行的 `gongshi` / `CYWH` 进程。
+4. `git commit` + `git tag -a vX.Y.Z`，推 `main` 和标签。
+5. 在 GitHub 上发 Release，正文直接摘 CHANGELOG 对应小节，附件传 `cywh-install.exe`、`CYWH-vX.Y.Z.zip`、`CYWH-源码-vX.Y.Z.zip` 三个（资产名用 ASCII 更稳）。
+
+安装包依赖 Inno Setup 6，编译器默认在 `%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`；
+中文界面用 `packaging\ChineseSimplified.isl`（从 Inno Setup 官方仓库取得，随仓库提交）。
 
 ## 已知未决
 
