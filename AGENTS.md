@@ -1,0 +1,83 @@
+# AGENTS.md
+
+给在这个仓库里干活的 AI 协作者看的工作约定。**产品说明、功能、编译方法、发版流程看 `README.md`；踩过的坑看 `docs/PITFALLS.md`。** 这里只写"该怎么做"和"绝对不能做什么"。
+
+改界面或输入相关代码之前，先扫一遍 `docs/PITFALLS.md`，那里面的坑基本都流过血。
+
+## 一句话背景
+
+Rust + Slint 的 Windows 桌面程序，从云创 HR 拉考勤、算工时。界面文案全中文。产物是单个 exe，字体内嵌。
+
+## 常用命令
+
+```powershell
+cargo test                 # 12 个测试，改动提交前必须过
+cargo build                # debug，约 10 秒
+cargo build --release      # release，约 1.5 分钟，产物 target\release\gongshi.exe
+```
+
+**编译前先关掉正在运行的程序**，否则链接会失败并报 `拒绝访问。 (os error 5)`：
+
+```powershell
+Get-Process gongshi -ErrorAction SilentlyContinue | Stop-Process -Force
+```
+
+界面要肉眼确认时，用现成的截图脚本（先启动程序）：
+
+```powershell
+Start-Process target\debug\gongshi.exe
+Start-Sleep -Seconds 5
+& Z:\my_work\temp\shot.ps1 -ProcessName gongshi -OutFile Z:\my_work\temp\check.png
+```
+
+程序内置了一些调试开关，方便直接看某个界面状态：`--show-login`（登录面板）、`--picker`（年月面板）、`--toast`（气泡）、`--progress`、`--sync`、`--range`、`--notice`（提示框）、`--fake`（假数据）。
+
+## 红线
+
+1. **密码一个字符都不许动。** 不做过滤、不做 trim、不做大小写转换。`sanitize_login_field` 里密码分支必须原样返回，`tests::密码不许被改写` 就是守这条的。曾经因为"挡中文输入法"把密码里的空格和全角符号静默丢掉，导致同事改完密码后怎么都登不上——这类"好心的清洗"绝对不要再加回来。
+2. **用户只问"为什么"时，不要改代码。** 先答清楚原因，等明确指示再动手。
+3. **没验证过不许说"修好了"。** 至少给出一种证据：单元测试、截图、日志、或明确的复现步骤对比。合成鼠标点击和 `SendKeys` 在这个环境下不可靠，验证不了就如实说"需要你手动确认"，不要编。
+4. **不要改统计口径。** 月均工时是"有效打卡工时 ÷ 有效出勤天数"，整天请假分子分母都不计；和 HR 报表的零点几小时差异是刻意的。奉献工时按 8 小时基准累加差值。
+5. **不要把密码、令牌写进日志。** 日志只允许写工号、密码长度、验证码这类不敏感信息。
+6. **不要提交 `target/` 和 `dist/`。** `.gitignore` 已经挡住，别用 `git add -f` 绕过。
+
+## 代码地图
+
+| 位置 | 职责 | 改动注意 |
+| --- | --- | --- |
+| `src/main.rs` | 入口、所有界面回调、`AppState`、同步与渲染、测试模块 | 大文件，改回调前先搜对应的 `on_*` 名字 |
+| `src/api.rs` | HTTP 封装（走 curl）、签名、登录、月度考勤、请假 | 签名算法和 401 处理不要随手改，见 `docs/PITFALLS.md` |
+| `src/compute.rs` | 工时计算、时间解析、月统计 | 统计口径的唯一权威，改公式要用户同意 |
+| `src/excel.rs` | 导入导出 | 工作表名就是 `YYYY-MM`，导入靠它推年份 |
+| `src/store.rs` | 本地文件读写 | 路径常量集中在 `home()` |
+| `ui/app-window.slint` | 主界面 | 单文件 1400+ 行，按注释分段找 |
+| `ui/theme.slint` | 配色、`AppButton`、`Cell`、`Field`、`KeyField` 等通用件 | 通用件改动会波及全界面 |
+
+数据文件都在 `%LOCALAPPDATA%\工时工具\`，其中 `session.json` 含令牌，不要打印内容。
+
+## 界面约定
+
+- 文案用中文，和现有措辞保持一致（例如「同步本月」「选定范围同步」「工资天数修正」）。
+- 新控件优先复用 `ui/theme.slint` 里已有的组件，不要为一个小按钮另起一套样式。
+- 输入框一律用原生 `TextInput`（它会启用系统输入法，这是有意为之）。不要再用自绘的 `FocusScope` 假输入框——`KeyField` / `KeyBox` 是那套方案的遗留物，只在历史代码里出现，**不要仿照它们写新的**。
+- 动效风格：悬停时底色、描边、轻微放大、阴影，`140ms` 左右；不要加位移和旋转。
+- 改完 `.slint` 必须编译一次，Slint 的报错位置有时指向文件开头，实际错误在中间，看错误行号而不是第一条消息。
+
+## 接口约定
+
+- 所有请求走系统 `curl`，参数签名是 `md5(按 key 排序后的 JSON + secret)` 再转大写，实现见 `src/api.rs` 的 `sign`。
+- 401 / 403 / 空响应统一按"登录态失效"处理（`NEED_LOGIN`），不要重试，直接弹登录面板。
+- 网络错误重试三次，间隔递增；范围同步时把失败月份名字汇总到状态栏。
+
+## 发版清单
+
+1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.0.1 对应 `0x0002_0001_0000_0000`）。
+2. `cargo test` 全绿，`cargo build --release` 出包。
+3. 打两个压缩包：运行包（exe + 使用说明）、源码包（源码 + 字体 + 说明）。源码包要能独立编译，发之前最好解压到临时目录真编一遍。
+4. `git commit` + `git tag -a vX.Y.Z`。
+
+## 已知未决
+
+- 出差（trip）分支和最早的 HTML 版行为不完全一致，用户还没定稿，不要自作主张统一。
+- 范围同步是"每月一个线程、最多四个"，没有进度回传以外的取消机制。
+- `src/ime.rs` 是输入法隔离的遗留模块，当前界面用不上，但注册在 `main.rs` 里；删除前先确认没有别的地方引用。
