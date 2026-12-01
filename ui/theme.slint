@@ -1,0 +1,598 @@
+﻿// 全局配色，和原网页版保持一致
+export global Theme {
+    out property <color> page-bg: #f2f4f8;
+    out property <color> card-bg: #ffffff;
+    out property <color> line: #e3e7ef;
+    out property <color> line-soft: #eef1f6;
+    out property <color> ink: #1b2233;
+    out property <color> ink-2: #4a5468;
+    out property <color> muted: #8a93a6;
+    out property <color> brand: #2f6fe0;
+    out property <color> brand-ink: #1f5ac0;
+    out property <color> brand-soft: #eaf1fe;
+    out property <color> ok: #17a673;
+    out property <color> warn: #f0a020;
+    out property <color> danger: #dc4b4b;
+    out property <color> weekend: #f7f8fb;
+
+    out property <length> radius: 12px;
+    out property <length> radius-sm: 9px;
+}
+
+// 统一的表格列宽，左右两栏共用同一套数值才能对齐
+export global TableMetrics {
+    out property <length> col-day: 64px;
+    out property <length> col-week: 52px;
+    out property <length> col-time: 94px;
+    out property <length> col-leave: 68px;
+    out property <length> col-hours: 58px;
+    out property <length> gap: 12px;
+}
+
+// 调试开关：打开后表格每个窗格都画线，方便检查对齐
+export global Debug {
+    in-out property <bool> grid: true;
+}
+
+export component AppButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> primary: false;
+    in property <bool> active: true;
+    // 紧凑模式：给 ‹ › 这类小按钮用
+    in property <bool> compact: false;
+    callback clicked();
+
+    height: root.compact ? 30px : 34px;
+    width: root.compact ? 32px : max(76px, label.preferred-width + 28px);
+    border-radius: Theme.radius-sm;
+    border-width: 1px;
+    border-color: primary ? Theme.brand : Theme.line;
+    background: primary ? (ta.has-hover ? Theme.brand-ink : Theme.brand)
+                : (ta.has-hover ? #f7f9fc : Theme.card-bg);
+    opacity: active ? 1.0 : 0.55;
+    // 紧凑小按钮悬停时轻微放大，和胶囊动效呼应
+    transform-scale-x: (root.compact && ta.has-hover) ? 110% : 100%;
+    transform-scale-y: (root.compact && ta.has-hover) ? 110% : 100%;
+    animate transform-scale-x { duration: 140ms; }
+    animate transform-scale-y { duration: 140ms; }
+    drop-shadow-color: (root.compact && ta.has-hover) ? #1b223330 : transparent;
+    drop-shadow-blur: (root.compact && ta.has-hover) ? 12px : 0px;
+    animate drop-shadow-blur { duration: 160ms; }
+    animate border-color { duration: 140ms; }
+
+    ta := TouchArea {
+        enabled: root.active;
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    label := Text {
+        text: root.text;
+        color: root.primary ? #ffffff : Theme.ink-2;
+        font-size: 13px;
+        font-weight: 700;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+export component StatCard inherits Rectangle {
+    in property <string> title;
+    in property <string> value;
+    in property <color> accent: Theme.brand;
+
+    height: 88px;
+    border-radius: Theme.radius;
+    background: Theme.card-bg;
+    border-width: 1px;
+    border-color: Theme.line;
+
+    Rectangle {
+        x: 0;
+        y: 14px;
+        width: 3px;
+        height: parent.height - 28px;
+        border-radius: 2px;
+        background: root.accent;
+    }
+
+    VerticalLayout {
+        padding-left: 18px;
+        padding-right: 14px;
+        padding-top: 16px;
+        padding-bottom: 14px;
+        spacing: 6px;
+        alignment: start;
+
+        Text { text: root.title; color: Theme.muted; font-size: 12px; vertical-stretch: 0; }
+        Text { text: root.value; color: Theme.ink; font-size: 25px; font-weight: 700; vertical-stretch: 0; }
+    }
+}
+
+/// 表格单元格：矩形打底（好让整行能上背景色）+ 文本
+export component Cell inherits Rectangle {
+    in property <string> text;
+    in property <bool> align-right: false;
+    in property <bool> align-center: false;
+    in property <bool> muted-cell: false;
+    in property <color> tone-color: Theme.ink-2;
+    in property <bool> header: false;
+    in property <length> cell-height: 31px;
+
+    // 工时列用胶囊突出显示
+    in property <bool> pill: false;
+    in property <color> pill-color: transparent;
+    in property <bool> strong: false;
+    in property <bool> editable: false;
+    callback edited(string);
+    // 回车或失焦时提交，用于时间这类需要整体解析的字段
+    callback committed(string);
+    in-out property <bool> editing: cell-input.has-focus;
+    changed editing => { if (!root.editing) { root.committed(cell-input.text); } }
+
+    height: cell-height;
+
+    if root.pill: Rectangle {
+        x: 3px;
+        width: parent.width - 6px;
+        height: 21px;
+        y: (parent.height - self.height) / 2;
+        border-radius: 6px;
+        background: root.pill-color;
+    }
+
+    // 窗格线
+    if Debug.grid: Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        height: parent.height;
+        background: root.header ? #e3e8f1 : #eef1f7;
+    }
+    if Debug.grid: Rectangle {
+        y: parent.height - 1px;
+        width: parent.width;
+        height: 1px;
+        background: root.header ? #dde3ee : #eef1f7;
+    }
+
+    // 只读展示
+    Text {
+        visible: !root.editable;
+        width: parent.width - 10px;
+        height: parent.height;
+        x: 2px;
+        text: root.text;
+        vertical-alignment: center;
+        horizontal-alignment: root.align-center ? center : (root.align-right ? right : left);
+        color: root.muted-cell ? Theme.muted : root.tone-color;
+        font-size: root.strong ? 13px : (root.header ? 12px : 12.5px);
+        font-weight: root.strong ? 700 : 400;
+        overflow: elide;
+    }
+
+    // 可编辑：备注、上下班时间等直接改
+    cell-input := TextInput {
+        visible: root.editable;
+        x: 4px;
+        width: parent.width - 8px;
+        height: parent.height;
+        text: root.text;
+        font-size: 12.5px;
+        single-line: true;
+        vertical-alignment: center;
+        horizontal-alignment: root.align-center ? center : (root.align-right ? right : left);
+        color: Theme.ink;
+        edited => { root.edited(self.text); }
+        accepted => { root.committed(self.text); }
+    }
+}
+
+export component Field inherits Rectangle {
+    in property <bool> is-password: false;
+    // 打开时预填的内容
+    in property <string> preset: "";
+    // 双向绑定：外部可写回过滤后的文本
+    in-out property <string> value: "";
+    callback edited(string);
+    callback submitted();
+
+    height: 34px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: #fbfcfe;
+
+    ti := TextInput {
+        x: 10px;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.value;
+        font-size: 13px;
+        single-line: true;
+        vertical-alignment: center;
+        input-type: root.is-password ? password : text;
+        edited => { root.edited(self.text); }
+        accepted => { root.submitted(); }
+        init => { root.value = root.preset; }
+    }
+}
+
+
+
+/// 月份翻页按钮：带边框的方形按钮，比纯箭头清楚
+export component NavButton inherits Rectangle {
+    in property <bool> forward: true;
+    in property <string> hint;
+    callback clicked();
+
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: na.has-hover ? Theme.brand : Theme.line;
+    background: na.has-hover ? Theme.brand-soft : Theme.card-bg;
+    animate background { duration: 120ms; }
+    animate border-color { duration: 120ms; }
+
+    na := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
+    }
+
+    // 用路径画箭头，避免字体字形在字身框里偏下
+    Path {
+        width: 9px;
+        height: 16px;
+        // 箭头视觉重心偏尖角一侧，往对应方向微移一点点
+        x: (parent.width - self.width) / 2 + (root.forward ? 1px : -1px);
+        y: (parent.height - self.height) / 2;
+        viewbox-width: 9;
+        viewbox-height: 16;
+        commands: root.forward ? "M 1 1 L 8 8 L 1 15" : "M 8 1 L 1 8 L 8 15";
+        stroke: na.has-hover ? Theme.brand : Theme.ink-2;
+        stroke-width: 1.9px;
+        stroke-line-cap: round;
+        stroke-line-join: round;
+        fill: transparent;
+    }
+}
+
+/// 单条提示气泡：悬停状态独立，各自播放动效
+export component ToastBubble inherits Rectangle {
+    in property <string> text;
+    in property <int> tone: 0;
+    in property <int> item-id: 0;
+    callback dismiss(int);
+    callback body-clicked();
+    callback hover-changed(int, bool);
+
+    // 自己的悬停状态，互不影响
+    in-out property <bool> hovered: body-area.has-hover || close-area.has-hover;
+    changed hovered => { root.hover-changed(root.item-id, root.hovered); }
+
+    height: 50px;
+    border-radius: 12px;
+    background: root.hovered
+        ? (root.tone == 2 ? #fff5f4 : root.tone == 1 ? #f2fdf8 : #f7faff)
+        : Theme.card-bg;
+    border-width: root.hovered ? 2px : 1px;
+    transform-scale-x: root.hovered ? 103% : 100%;
+    transform-scale-y: root.hovered ? 106% : 100%;
+    border-color: root.tone == 2 ? #f3cfcc
+                : root.tone == 1 ? #c9e8da
+                : root.tone == 3 ? #d3e0f8
+                : Theme.line;
+    drop-shadow-color: root.hovered ? #1b223340 : #1b223326;
+    drop-shadow-blur: root.hovered ? 34px : 14px;
+    drop-shadow-offset-y: root.hovered ? 12px : 5px;
+
+    animate background { duration: 160ms; }
+    animate border-width { duration: 160ms; }
+    animate drop-shadow-blur { duration: 180ms; }
+    animate drop-shadow-offset-y { duration: 180ms; }
+    animate transform-scale-x { duration: 160ms; }
+    animate transform-scale-y { duration: 160ms; }
+
+
+    Rectangle {
+        x: 0;
+        y: 9px;
+        width: 3px;
+        height: parent.height - 18px;
+        border-radius: 2px;
+        background: root.tone == 2 ? #e2726a
+                  : root.tone == 1 ? #35b98a
+                  : root.tone == 3 ? Theme.brand
+                  : #a8b3c6;
+    }
+
+    Text {
+        x: 16px;
+        y: 0;
+        width: parent.width - 60px;
+        height: parent.height;
+        text: root.text;
+        font-size: 12.5px;
+        font-weight: 700;
+        color: root.tone == 2 ? #b23b3b
+             : root.tone == 1 ? #15855c
+             : root.tone == 3 ? Theme.brand-ink
+             : Theme.ink-2;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    // 点主体看完整内容（在关闭按钮之下，按钮仍然优先）
+    body-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width - 44px;
+        height: parent.height;
+        mouse-cursor: pointer;
+        clicked => { root.body-clicked(); }
+    }
+
+    // 关闭按钮：做大一点，好点
+    Rectangle {
+        x: parent.width - 38px;
+        y: (parent.height - 30px) / 2;
+        width: 30px;
+        height: 30px;
+        border-radius: 8px;
+        background: close-area.has-hover ? #e6ebf3 : transparent;
+
+        Path {
+            x: (parent.width - 11px) / 2;
+            y: (parent.height - 11px) / 2;
+            width: 11px;
+            height: 11px;
+            viewbox-width: 11;
+            viewbox-height: 11;
+            commands: "M 1 1 L 10 10 M 10 1 L 1 10";
+            stroke: close-area.has-hover ? Theme.ink : Theme.muted;
+            stroke-width: 1.8px;
+            fill: transparent;
+        }
+
+        close-area := TouchArea {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => { root.dismiss(root.item-id); }
+        }
+    }
+}
+
+/// 只收英文的输入框：自己接管按键，不启用系统输入法。
+/// 字宽用固定十字符标尺测量，光标按字符下标定位，点击也能移动。
+export component KeyField inherits Rectangle {
+    in property <string> display;
+    // 裸样式：无边框无底色，用于胶囊和范围面板里的小输入区
+    in property <bool> bare: false;
+    in property <bool> centered: false;
+    in property <length> text-size: 13px;
+    in property <length> pad-left: root.bare ? 2px : 12px;
+    in property <string> placeholder;
+    in property <int> caret-index: 0;
+    in property <int> text-len: 0;
+    in-out property <length> click-x: 0px;
+    in-out property <bool> focused: field.has-focus;
+    in-out property <bool> caret-on: true;
+    in-out property <bool> auto-focus: false;
+    callback key-input(string);
+    callback key-backspace();
+    callback key-submit();
+    callback key-focus(bool);
+    callback caret-set(int);
+
+    changed focused => { root.key-focus(root.focused); root.caret-on = true; }
+    changed display => { root.caret-on = true; }
+    changed auto-focus => { if (root.auto-focus) { field.focus(); } }
+
+    init => { if (root.auto-focus) { field.focus(); } }
+    Timer {
+        interval: 550ms;
+        running: root.focused;
+        triggered => { root.caret-on = !root.caret-on; }
+    }
+
+    height: root.bare ? 30px : 36px;
+    border-radius: 8px;
+    border-width: root.bare ? 0px : 1px;
+    border-color: root.focused ? Theme.brand : Theme.line;
+    background: root.bare ? transparent : (root.focused ? #ffffff : #fbfcfe);
+    animate border-color { duration: 120ms; }
+
+    // 量字宽：固定十个字符，布局让它只有内容宽，除以十就是单字符宽度
+    width-host := HorizontalLayout {
+        x: 12px;
+        y: 0;
+        height: parent.height;
+        alignment: start;
+        ruler := Text {
+            opacity: 0;
+            horizontal-stretch: 0;
+            text: "0000000000";
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+
+    property <length> char-width: ruler.preferred-width / 10;
+
+    // 光标位置 = 左边距 + 前缀宽度
+
+    // 显示文字
+    Text {
+        x: 12px;
+        y: 0;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.display;
+        font-size: 13px;
+        color: Theme.ink;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+
+    // 占位提示：有焦点或已有内容时不显示
+    Text {
+        x: 12px;
+        y: 0;
+        width: parent.width - 24px;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: 13px;
+        color: #aab2c0;
+        vertical-alignment: center;
+        visible: root.display == "" && !root.focused;
+    }
+
+    // 光标
+    Rectangle {
+        x: root.centered
+            ? (parent.width - root.char-width * root.text-len) / 2 + root.char-width * root.caret-index
+            : root.pad-left + root.char-width * root.caret-index;
+        y: (parent.height - 16px) / 2;
+        width: 1px;
+        height: 16px;
+        background: Theme.ink;
+        visible: root.focused && root.caret-on;
+    }
+
+    field := FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(event) => {
+            if (event.text == "\u{F702}") { root.caret-on = true; root.caret-set(Math.max(0, root.caret-index - 1)); return accept; }
+            if (event.text == "\u{F703}") { root.caret-on = true; root.caret-set(Math.min(root.text-len, root.caret-index + 1)); return accept; }
+            if (event.text == "\u{8}") { root.key-backspace(); return accept; }
+            if (event.text == "\u{a}") { root.key-submit(); return accept; }
+            if (event.text != "") { root.key-input(event.text); return accept; }
+            return reject;
+        }
+    }
+
+    click-area := TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: text;
+        // 指针在控件内移动时记录横坐标，clicked 里 mouse-x 会读回 0
+        moved => { root.click-x = click-area.mouse-x; }
+        pointer-event(e) => {
+            if (e.kind == PointerEventKind.down) { root.click-x = click-area.mouse-x; }
+        }
+        clicked => {
+            // 拿不到有效坐标时保持光标不动，避免总是跳到开头
+            if (root.click-x > 0px) {
+                let idx2 = Math.round(((root.click-x - root.pad-left) / 1px) / (root.char-width / 1px));
+                root.caret-on = true;
+                root.caret-set(Math.max(0, Math.min(idx2, root.text-len)));
+            }
+            field.focus();
+        }
+    }
+}
+
+export component KeyBox inherits Rectangle {
+    in property <string> display;
+    in property <string> placeholder;
+    in property <bool> centered: false;
+    in property <length> text-size: 13px;
+    in-out property <bool> focused: field.has-focus;
+    in-out property <bool> caret-on: true;
+    callback key-input(string);
+    callback key-backspace();
+    callback key-submit();
+
+    changed focused => { root.caret-on = true; }
+    changed display => { root.caret-on = true; }
+
+    background: transparent;
+
+    Timer {
+        interval: 550ms;
+        running: root.focused;
+        triggered => { root.caret-on = !root.caret-on; }
+    }
+
+    Text {
+        x: 2px;
+        y: 0;
+        width: parent.width - 4px;
+        height: parent.height;
+        text: root.display;
+        font-size: root.text-size;
+        color: Theme.ink;
+        vertical-alignment: TextVerticalAlignment.center;
+        horizontal-alignment: root.centered ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+        overflow: elide;
+    }
+
+    Text {
+        x: 2px;
+        y: 0;
+        width: parent.width - 4px;
+        height: parent.height;
+        text: root.placeholder;
+        font-size: root.text-size;
+        color: #aab2c0;
+        vertical-alignment: TextVerticalAlignment.center;
+        horizontal-alignment: root.centered ? TextHorizontalAlignment.center : TextHorizontalAlignment.left;
+        visible: root.display == "" && !root.focused;
+    }
+
+    width-host := HorizontalLayout {
+        x: 2px;
+        y: 0;
+        height: parent.height;
+        alignment: start;
+        measure := Text {
+            opacity: 0;
+            text: root.display;
+            font-size: root.text-size;
+            vertical-alignment: TextVerticalAlignment.center;
+        }
+    }
+
+    Rectangle {
+        x: root.centered
+            ? (2px + (parent.width - 4px - measure.width) / 2 + measure.width + 1px)
+            : (2px + measure.width + 1px);
+        y: (parent.height - 15px) / 2;
+        width: 1px;
+        height: 15px;
+        background: Theme.ink;
+        visible: root.focused && root.caret-on;
+    }
+
+    field := FocusScope {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+
+        key-pressed(event) => {
+            if (event.text == "\u{8}") { root.key-backspace(); return accept; }
+            if (event.text == "\u{a}") { root.key-submit(); return accept; }
+            if (event.text != "") { root.key-input(event.text); return accept; }
+            return reject;
+        }
+    }
+
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: text;
+        clicked => { field.focus(); }
+    }
+}

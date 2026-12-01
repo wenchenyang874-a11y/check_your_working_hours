@@ -1,0 +1,1374 @@
+﻿import { Theme, TableMetrics, Debug, AppButton, NavButton, ToastBubble, StatCard, Cell, Field, KeyField, KeyBox } from "theme.slint";
+import "fonts/wenkai-regular.ttf";
+import "fonts/wenkai-bold.ttf";
+export struct DayRow {
+    day: int,
+    day-text: string,
+    weekday: string,
+    start: string,
+    end: string,
+    note: string,
+    leave: string,
+    hours: string,
+    tone: int,        // 0 空 / 1 绿 / 2 黄绿 / 3 橙 / 4 红
+    weekend: bool,
+}
+
+// 半个月的表格
+// 半个月的表格：用 GridLayout，所有行共用同一套列，列宽由网格统一决定
+export component HalfTable inherits Rectangle {
+    in property <string> title;
+    in property <string> range-label;
+    in property <[DayRow]> rows;
+    callback cell-edited(int, int, string);
+    callback cell-committed(int, int, string);
+    // 可用高度由外层传入，避免与自身高度形成绑定循环
+    in property <length> avail-h: 0px;
+    in-out property <length> row-h: Math.max(31px, (root.avail-h - 84px) / Math.max(1, root.rows.length));
+
+    border-radius: Theme.radius;
+    background: Theme.card-bg;
+    border-width: 1px;
+    border-color: Theme.line;
+    clip: true;
+
+    VerticalLayout {
+        padding-top: 10px;
+        padding-bottom: 8px;
+        spacing: 0px;
+
+        // 标题栏
+        HorizontalLayout {
+            height: 34px;
+            padding-left: 16px;
+            padding-right: 16px;
+            spacing: 8px;
+            alignment: start;
+
+            Text {
+                text: root.title;
+                font-size: 13.5px;
+                font-weight: 700;
+                color: Theme.ink;
+                vertical-alignment: center;
+            }
+
+            Rectangle { horizontal-stretch: 1; }
+
+            VerticalLayout {
+                alignment: center;
+                horizontal-stretch: 0;
+
+                Rectangle {
+                    height: 22px;
+                    width: badge.preferred-width + 20px;
+                    border-radius: 11px;
+                    background: Theme.brand-soft;
+
+                    badge := Text {
+                        text: root.range-label;
+                        font-size: 11.5px;
+                        color: Theme.brand;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                }
+            }
+        }
+
+        // 表头 + 数据，同一个 GridLayout 保证列对齐
+        GridLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 2px;
+            spacing: 0px;
+
+            // ---- 表头 ----
+            Cell { row: 0; col: 0; width: TableMetrics.col-day;   text: "日期";    muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+            Cell { row: 0; col: 1; width: TableMetrics.col-week;  text: "星期";    muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+            Cell { row: 0; col: 2; width: TableMetrics.col-time;  text: "上班";    muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+            Cell { row: 0; col: 3; width: TableMetrics.col-time;  text: "下班";    muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+            Cell { row: 0; col: 4; horizontal-stretch: 1;         text: "备注";    muted-cell: true; header: true; cell-height: 30px; background: #fafbfd; }
+            Cell { row: 0; col: 5; width: TableMetrics.col-leave; text: "请假(h)"; muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+            Cell { row: 0; col: 6; width: TableMetrics.col-hours; text: "工时";    muted-cell: true; header: true; cell-height: 30px; align-center: true; background: #fafbfd; }
+
+            // ---- 数据行：每列各自铺一列，用索引定位行，天然对齐 ----
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 0;
+                align-center: true;
+                width: TableMetrics.col-day;
+                text: r.day-text;
+                muted-cell: r.weekend;
+                background: r.weekend ? Theme.weekend : transparent;
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 1;
+                align-center: true;
+                width: TableMetrics.col-week;
+                text: r.weekday;
+                muted-cell: true;
+                background: r.weekend ? Theme.weekend : transparent;
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 2;
+                align-center: true;
+                width: TableMetrics.col-time;
+                text: r.start == "" ? "--:--" : r.start;
+                muted-cell: r.start == "";
+                background: r.weekend ? Theme.weekend : transparent;
+                editable: true;
+                committed(t) => { root.cell-committed(r.day, 2, t); }
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 3;
+                align-center: true;
+                width: TableMetrics.col-time;
+                text: r.end == "" ? "--:--" : r.end;
+                muted-cell: r.end == "";
+                background: r.weekend ? Theme.weekend : transparent;
+                editable: true;
+                committed(t) => { root.cell-committed(r.day, 3, t); }
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 4;
+                horizontal-stretch: 1;
+                text: r.note;
+                background: r.weekend ? Theme.weekend : transparent;
+                editable: true;
+                edited => { root.cell-edited(r.day, 4, self.text); }
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 5;
+                width: TableMetrics.col-leave;
+                align-center: true;
+                text: r.leave;
+                background: r.weekend ? Theme.weekend : transparent;
+            }
+            for r[i] in root.rows: Cell {
+                row: i + 1; col: 6;
+                width: TableMetrics.col-hours;
+                align-center: true;
+                strong: r.tone != 0;
+                pill: r.tone != 0;
+                pill-color: r.tone == 4 ? #fdeceb
+                          : r.tone == 3 ? #fdf4e5
+                          : r.tone == 2 ? #f4f7e7
+                          : r.tone == 1 ? #e9f7f1
+                          : transparent;
+                text: r.hours;
+                tone-color: r.tone == 4 ? #d0453f
+                          : r.tone == 3 ? #c1760a
+                          : r.tone == 2 ? #8a7c10
+                          : r.tone == 1 ? #12885e
+                          : Theme.muted;
+                background: r.weekend ? Theme.weekend : transparent;
+            }
+        }
+    }
+}
+
+export struct ToastRow {
+    id: int,
+    text: string,
+    tone: int,
+}
+
+export component AppWindow inherits Window {
+    title: "工时记录";
+    icon: @image-url("icon.png");
+    width: 1280px;
+    height: 800px;
+    background: Theme.page-bg;
+    default-font-family: "LXGW WenKai Mono";
+
+    // ---- 状态 ----
+    in-out property <int> year: 2026;
+    in-out property <int> month: 11;
+    // 表格区高度：窗口高减去上下固定区块，避免与内容互相依赖
+    out property <length> table-h: Math.max(320px, root.height - 332px);
+    in-out property <string> status-text: "";
+    in-out property <int> status-tone: 0;
+    in-out property <bool> busy: false;
+    in-out property <bool> status-visible: false;
+    // 鼠标停在气泡上时暂停自动关闭
+    // 同步进度条：只在进行中显示，不占布局
+    in-out property <bool> progress-visible: false;
+    in-out property <string> progress-text: "";
+    in-out property <float> progress-value: 0.0;
+
+    in-out property <[ToastRow]> toasts: [];
+
+    in-out property <bool> notice-visible: false;
+    in-out property <string> notice-text: "";
+    // ---- 统计（数字由 Rust 格式化后传入） ----
+    in-out property <string> monthly-avg-text: "0.0000";
+    in-out property <string> pay-days-text: "0.00";
+    in-out property <string> dedication-text: "0.00";
+    in-out property <string> adjustment-text: "";
+    callback adjustment-key(string);
+    callback adjustment-backspace();
+    callback adjustment-commit();
+    callback adjustment-filter(string);
+
+    // ---- 表格 ----
+    in-out property <[DayRow]> first-half;
+    in-out property <[DayRow]> second-half;
+    in-out property <string> footer-left: "";
+    in-out property <string> footer-right: "尚未同步";
+    in-out property <bool> empty-hint-visible: true;
+
+    // ---- 账号 ----
+    in-out property <bool> logged-in: false;
+    in-out property <string> account-name: "";
+    in-out property <string> account-job: "";
+    in-out property <string> account-initial: "?";
+    in-out property <bool> account-menu-open: false;
+
+    // ---- 登录面板 ----
+    // ---- 范围同步 ----
+    in-out property <bool> range-visible: false;
+    in-out property <int> range-mode: 0;   // 0=同步 1=导出
+    in-out property <int> rs-year: 2026;
+    in-out property <int> rs-month: 11;
+    in-out property <int> re-year: 2026;
+    in-out property <int> re-month: 12;
+    in-out property <string> rs-year-text: "2026";
+    in-out property <string> rs-month-text: "11";
+    in-out property <string> re-year-text: "2026";
+    in-out property <string> re-month-text: "12";
+
+
+    in-out property <bool> login-visible: false;
+    in-out property <string> login-user: "";
+    in-out property <string> login-user-preset: "";
+    in-out property <string> login-user-display: "";
+    in-out property <string> login-pass-display: "";
+    in-out property <string> login-code-display: "";
+    in-out property <string> login-user-value: "";
+    in-out property <string> login-pass-value: "";
+    in-out property <string> login-code-value: "";
+    callback login-filter(int, string);
+    callback login-key(int, string);
+    callback login-caret-set(int, int);
+    in-out property <int> login-user-caret-index: 0;
+    in-out property <int> login-pass-caret-index: 0;
+    in-out property <int> login-code-caret-index: 0;
+    in-out property <int> login-user-len: 0;
+    in-out property <int> login-pass-len: 0;
+    in-out property <int> login-code-len: 0;
+    callback login-focus-changed(bool);
+    callback login-backspace(int);
+    in-out property <string> login-pass: "";
+    in-out property <string> login-code: "";
+    in-out property <string> login-msg: "";
+    in-out property <bool> login-msg-error: false;
+    in-out property <image> captcha-image;
+    in-out property <bool> login-busy: false;
+
+    in-out property <string> year-label: "\{root.year}年";
+    in-out property <string> month-label: "\{root.month}月";
+    in-out property <bool> month-badge-hover: false;
+    in-out property <bool> picker-visible: false;
+    in-out property <int> picker-year: 2026;
+    in-out property <string> picker-ym-text: "2026-11";
+    in-out property <int> picker-caret: 0;
+    in-out property <int> picker-len: 0;
+    callback picker-caret-set(int);
+    callback picker-key(string);
+    callback picker-backspace();
+
+
+
+    callback sync-clicked();
+    callback prev-month();
+    callback next-month();
+    callback login-clicked();
+    callback logout-clicked();
+    callback login-submit();
+    callback captcha-refresh();
+    callback range-clicked();
+    callback export-clicked();
+    callback import-clicked();
+    callback today-clicked();
+    callback picker-open();
+    callback picker-step-year(int);
+    in-out property <string> picker-year-text: "";
+    callback picker-year-type(string);
+    callback picker-year-commit();
+    callback month-picked(int, int);
+    callback picker-commit();
+
+    callback cell-edited(int, int, string);
+    callback cell-committed(int, int, string);
+    callback ime-disable(bool);
+    callback login-cancel();
+    callback toast-hover-changed(int, bool);
+    callback toast-dismiss(int);
+    callback login-field-changed(int, string);
+    callback range-step(int, int);
+    callback range-sync();
+    callback range-quick(int);
+    callback range-type(int, string);
+    callback range-key(int, string);
+    callback range-backspace(int);
+    callback range-commit(int);
+    callback range-export();
+
+
+    // 隐藏的焦点容器：点空白处把焦点从输入框挪走，光标就不闪了
+    focus-park := FocusScope { width: 0; height: 0; }
+    init => { focus-park.focus(); }
+
+    blank-hit := TouchArea {
+        width: root.width;
+        height: root.height;
+        clicked => { focus-park.focus(); }
+    }
+
+    VerticalLayout {
+        width: root.width;
+        height: root.height;
+        padding: 16px;
+        spacing: 10px;
+
+        // ================= 顶栏 =================
+        Rectangle {
+            height: 66px;
+            border-radius: Theme.radius;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.line;
+
+            HorizontalLayout {
+                padding-left: 18px;
+                padding-right: 14px;
+                spacing: 14px;
+
+                // 品牌
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 10px;
+                    horizontal-stretch: 0;
+
+                    VerticalLayout {
+                        alignment: center;
+                        Rectangle {
+                            width: 38px;
+                            height: 38px;
+                            border-radius: 10px;
+                            background: Theme.brand;
+                            Text {
+                                text: "工";
+                                color: #ffffff;
+                                font-size: 19px;
+                                font-weight: 700;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text {
+                            text: "工时记录";
+                            font-size: 15px;
+                            font-weight: 700;
+                            color: Theme.ink;
+                            vertical-stretch: 0;
+                        }
+                        Text {
+                            text: "云创 HR · 考勤与请假自动同步";
+                            font-size: 10.5px;
+                            color: Theme.muted;
+                            vertical-stretch: 0;
+                        }
+                    }
+                }
+
+                // 竖向分隔
+                VerticalLayout {
+                    alignment: center;
+                    Rectangle {
+                        width: 1px;
+                        height: 26px;
+                        background: Theme.line;
+                    }
+                }
+
+                // 月份导航
+                HorizontalLayout {
+                    alignment: start;
+                    spacing: 8px;
+                    horizontal-stretch: 0;
+
+                    VerticalLayout { alignment: center; NavButton {
+                        forward: false;
+                        clicked => { root.prev-month(); }
+                    } }
+
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 0;
+                        pill := Rectangle {
+                            width: 158px;
+                            height: 36px;
+                            border-radius: 10px;
+                            background: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? Theme.brand-soft : #f5f7fb;
+                            border-width: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? 2px : 1px;
+                            border-color: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? Theme.brand : #e6eaf2;
+                            animate background { duration: 140ms; }
+                            animate border-color { duration: 140ms; }
+                            animate border-width { duration: 140ms; }
+                            transform-scale-x: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? 103% : 100%;
+                            transform-scale-y: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? 104% : 100%;
+                            animate transform-scale-x { duration: 140ms; }
+                            animate transform-scale-y { duration: 140ms; }
+                            drop-shadow-color: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? #1b223326 : transparent;
+                            drop-shadow-blur: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? 14px : 0px;
+                            drop-shadow-offset-y: (pill-hit.has-hover || arrow-hit.has-hover || ym-input.has-focus) ? 5px : 0px;
+                            animate drop-shadow-blur { duration: 160ms; }
+
+                            // 整个胶囊就是一个输入框，直接输 2026-11 或 202611 回车跳转
+                            ym-input := TextInput {
+                                x: 10px;
+                                width: parent.width - 58px;
+                                height: parent.height;
+                                text <=> root.picker-ym-text;
+                                font-size: 15px;
+                                font-weight: 700;
+                                single-line: true;
+                                vertical-alignment: center;
+                                horizontal-alignment: center;
+                                accepted => { root.picker-commit(); }
+                            }
+
+                            // 悬停层：只在没聚焦时生效，聚焦后自动让位给输入框，光标才正常
+                            pill-hit := TouchArea {
+                                x: 0;
+                                y: 0;
+                                width: parent.width - 52px;
+                                height: parent.height;
+                                enabled: !ym-input.has-focus;
+                                mouse-cursor: text;
+                                clicked => {
+                                    ym-input.focus();
+                                    // 传一个足够大的值，框架会夹到文本末尾，光标默认在最后
+                                    ym-input.set-selection-offsets(999, 999);
+                                }
+                            }
+
+                            // 展开区域的悬停底色，提示可点击
+                            Rectangle {
+                                x: parent.width - 52px;
+                                y: 3px;
+                                width: 49px;
+                                height: parent.height - 6px;
+                                border-radius: 8px;
+                                background: arrow-hit.has-hover ? #e7ecf7 : transparent;
+                            }
+                            Path {
+                                // 三角形在悬停块里精确居中
+                                x: parent.width - 52px + (49px - self.width) / 2;
+                                y: (parent.height - 5px) / 2;
+                                width: 10px;
+                                height: 5px;
+                                viewbox-width: 8;
+                                viewbox-height: 4;
+                                commands: "M 0 0 L 5 5 L 10 0";
+                                stroke: Theme.muted;
+                                stroke-width: 1.4px;
+                                fill: transparent;
+                            }
+                            arrow-hit := TouchArea {
+                                x: parent.width - 52px;
+                                y: 0;
+                                width: 52px;
+                                height: parent.height;
+                                mouse-cursor: pointer;
+                                clicked => { focus-park.focus(); root.picker-open(); }
+                            }
+                        }
+                    }
+
+                    VerticalLayout { alignment: center; NavButton {
+                        forward: true;
+                        clicked => { root.next-month(); }
+                    } }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                // 操作按钮
+                HorizontalLayout {
+                    alignment: end;
+                    spacing: 8px;
+                    horizontal-stretch: 0;
+
+                    VerticalLayout { alignment: center; AppButton {
+                        text: root.busy ? "同步中…" : "同步本月";
+                        primary: true;
+                        active: !root.busy;
+                        clicked => { root.sync-clicked(); }
+                    } }
+
+                    VerticalLayout { alignment: center; AppButton {
+                        text: "选定范围同步";
+                        active: !root.busy;
+                        clicked => { root.range-clicked(); }
+                    } }
+
+                    VerticalLayout { alignment: center; AppButton {
+                        text: "导入 Excel";
+                        active: !root.busy;
+                        clicked => { root.import-clicked(); }
+                    } }
+
+                    VerticalLayout { alignment: center; AppButton {
+                        text: "导出 Excel";
+                        active: !root.busy;
+                        clicked => { root.export-clicked(); }
+                    } }
+
+                    // 账号区
+                    VerticalLayout { alignment: center; horizontal-stretch: 0;
+                        Rectangle {
+                            width: root.logged-in ? 132px : 128px;
+                            height: 38px;
+                            border-radius: 10px;
+
+                            if !root.logged-in: Rectangle {
+                                border-radius: 10px;
+                                background: tl.has-hover ? Theme.brand-ink : Theme.brand;
+                                Text {
+                                    x: 0; y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    text: "登录云创 HR";
+                                    color: #ffffff;
+                                    font-size: 13px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                                tl := TouchArea {
+                                    x: 0; y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.login-clicked(); }
+                                }
+                            }
+
+                            if root.logged-in: Rectangle {
+                                border-radius: 10px;
+                                background: ta2.has-hover ? #f7f9fc : Theme.card-bg;
+                                border-width: 1px;
+                                border-color: Theme.line;
+
+                                HorizontalLayout {
+                                    padding-left: 6px;
+                                    padding-right: 6px;
+                                    spacing: 7px;
+                                    alignment: start;
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        Rectangle {
+                                            width: 24px;
+                                            height: 24px;
+                                            border-radius: 12px;
+                                            background: Theme.brand;
+                                            Text {
+                                                text: root.account-initial;
+                                                color: #ffffff;
+                                                font-size: 11px;
+                                                font-weight: 700;
+                                                horizontal-alignment: center;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        spacing: 1px;
+                                        Text {
+                                            text: root.account-name;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                            color: Theme.ink;
+                                            overflow: elide;
+                                            vertical-stretch: 0;
+                                        }
+                                        Text {
+                                            text: root.account-job;
+                                            font-size: 10px;
+                                            color: Theme.muted;
+                                            overflow: elide;
+                                            vertical-stretch: 0;
+                                        }
+                                    }
+                                }
+
+                                ta2 := TouchArea {
+                                    x: 0; y: 0;
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { root.account-menu-open = !root.account-menu-open; }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+
+        // ================= 统计卡片 =================
+        HorizontalLayout {
+            height: 88px;
+            spacing: 10px;
+
+            StatCard {
+                title: "月均工时 (小时)";
+                value: root.monthly-avg-text;
+                horizontal-stretch: 1;
+            }
+            StatCard {
+                title: "工资天数";
+                value: root.pay-days-text;
+                accent: Theme.ok;
+                horizontal-stretch: 1;
+            }
+            StatCard {
+                title: "奉献工时 (小时)";
+                value: root.dedication-text;
+                accent: #f0a020;
+                horizontal-stretch: 1;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                border-radius: Theme.radius;
+                background: Theme.card-bg;
+                border-width: 1px;
+                border-color: Theme.line;
+
+                VerticalLayout {
+                    padding-left: 18px;
+                    padding-right: 16px;
+                    padding-top: 16px;
+                    padding-bottom: 14px;
+                    spacing: 6px;
+                    alignment: start;
+
+                    Text { text: "工资天数修正"; color: Theme.muted; font-size: 12px; vertical-stretch: 0; }
+
+
+                    Rectangle {
+                        height: 30px;
+                        border-radius: 8px;
+                        border-width: 1px;
+                        border-color: Theme.line;
+                        background: #fbfcfe;
+
+                        TextInput {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            text: root.adjustment-text;
+                            font-size: 13px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            edited => { root.adjustment-filter(self.text); }
+                            accepted => { root.adjustment-commit(); }
+                        }
+                        // 和网页版一致的占位提示
+                        Text {
+                            x: 6px;
+                            width: parent.width - 12px;
+                            height: parent.height;
+                            text: "-0.5,+1";
+                            font-size: 13px;
+                            color: #aab2c0;
+                            vertical-alignment: center;
+                            visible: root.adjustment-text == "";
+                        }
+                    }
+                }
+            }
+        }
+
+
+        // ================= 两个半月表格 =================
+        tables := HorizontalLayout {
+            vertical-stretch: 0;
+            spacing: 10px;
+
+            HalfTable {
+                title: "上半月";
+                range-label: "1 – 15 日";
+                rows: root.first-half;
+                cell-edited(day, col, text) => { root.cell-edited(day, col, text); }
+                cell-committed(day, col, text) => { root.cell-committed(day, col, text); }
+                width: (parent.width - 10px) / 2;
+                avail-h: 0px;
+            }
+            HalfTable {
+                title: "下半月";
+                range-label: "16 – 月底";
+                rows: root.second-half;
+                cell-edited(day, col, text) => { root.cell-edited(day, col, text); }
+                cell-committed(day, col, text) => { root.cell-committed(day, col, text); }
+                width: (parent.width - 10px) / 2;
+                avail-h: 0px;
+            }
+        }
+        Rectangle { vertical-stretch: 1; }
+
+
+        Rectangle { vertical-stretch: 1; }
+        // ================= 页脚 =================
+        HorizontalLayout {
+            height: 16px;
+            alignment: start;
+            spacing: 8px;
+
+            Text { text: root.footer-left; font-size: 11.5px; color: Theme.muted; vertical-alignment: center; }
+            Rectangle { horizontal-stretch: 1; }
+            Text { text: root.footer-right; font-size: 11.5px; color: Theme.muted; vertical-alignment: center; }
+        }
+    }
+
+
+
+    // 点空白处收起菜单和年月面板（必须放在浮层之前，否则会盖住浮层）
+    if root.account-menu-open || root.picker-visible: TouchArea {
+        clicked => {
+            root.account-menu-open = false;
+            root.picker-visible = false;
+        }
+    }
+
+    // 面板打开时，点在年月胶囊上保持打开，不收起
+    if root.picker-visible: TouchArea {
+        x: pill.absolute-position.x;
+        y: pill.absolute-position.y;
+        width: pill.width;
+        height: pill.height;
+        mouse-cursor: pointer;
+    }
+
+    // ================= 年月下拉面板 =================
+    if root.picker-visible: Rectangle {
+        // 水平居中对齐胶囊
+        x: pill.absolute-position.x + (pill.width - self.width) / 2;
+        y: pill.absolute-position.y + pill.height + 8px;
+        width: 268px;
+        height: 190px;
+        border-radius: 12px;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.line;
+
+        drop-shadow-color: #1b223326;
+        drop-shadow-blur: 20px;
+        drop-shadow-offset-y: 8px;
+
+        // 先铺一层吸收点击的区域，面板内的空白点击不会穿到下面的遮罩
+        panel-bg := TouchArea {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+        }
+
+        VerticalLayout {
+            padding: 12px;
+            spacing: 10px;
+            alignment: start;
+
+            // 年份：可翻可输入
+            HorizontalLayout {
+                spacing: 8px;
+                alignment: start;
+                AppButton { compact: true; text: "‹"; clicked => { root.picker-step-year(-1); } }
+
+                Rectangle {
+                    width: 96px;
+                    height: 30px;
+                    border-radius: 8px;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    background: #fbfcfe;
+                    TextInput {
+                        x: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text <=> root.picker-year-text;
+                        font-size: 13px;
+                        font-weight: 700;
+                        single-line: true;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                        edited => { root.picker-year-type(self.text); }
+                        accepted => { root.picker-year-commit(); }
+                    }
+                }
+
+                AppButton { compact: true; text: "›"; clicked => { root.picker-step-year(1); } }
+                Text { text: "年"; font-size: 12px; color: Theme.muted; vertical-alignment: center; }
+                Rectangle { horizontal-stretch: 1; }
+            }
+
+            // 月份九宫格
+            GridLayout {
+                spacing: 6px;
+                padding: 0;
+
+                for m in [1,2,3,4,5,6,7,8,9,10,11,12]: Rectangle {
+                    row: floor((m - 1) / 4);
+                    col: Math.mod(m - 1, 4);
+                    width: 56px;
+                    height: 32px;
+                    border-radius: 8px;
+                    background: root.month == m ? Theme.brand : (mc.has-hover ? #eef2fb : #f7f9fc);
+                    Text {
+                        x: 0; y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        text: "\{m}月";
+                        font-size: 12.5px;
+                        color: root.month == m ? #ffffff : Theme.ink-2;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    mc := TouchArea {
+                        x: 0;
+                        y: 0;
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: pointer;
+                        clicked => { focus-park.focus(); root.month-picked(root.picker-year, m); }
+                    }
+                }
+            }
+
+        }
+    }
+
+
+    // ================= 账号下拉菜单（浮层） =================
+    if root.logged-in && root.account-menu-open: Rectangle {
+        x: root.width - 190px;
+        y: 74px;
+        width: 168px;
+        height: 102px;
+        border-radius: 11px;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-color: #1b223322;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+
+        VerticalLayout {
+            padding: 6px;
+            spacing: 0px;
+
+            VerticalLayout {
+                padding: 7px;
+                spacing: 2px;
+                Text { text: root.account-name; font-size: 13px; font-weight: 700; color: Theme.ink; vertical-stretch: 0; }
+                Text { text: root.account-job; font-size: 11px; color: Theme.muted; vertical-stretch: 0; }
+            }
+
+            Rectangle { height: 1px; background: Theme.line-soft; }
+
+            Rectangle {
+                height: 32px;
+                border-radius: 8px;
+                background: tlog.has-hover ? #fff1f0 : transparent;
+                Text {
+                    x: 9px;
+                    vertical-alignment: center;
+                    text: "退出登录";
+                    font-size: 13px;
+                    color: tlog.has-hover ? #cf1322 : Theme.ink-2;
+                }
+                tlog := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => {
+                        root.account-menu-open = false;
+                        root.logout-clicked();
+                    }
+                }
+            }
+        }
+    }
+
+
+    // ================= 范围同步面板 =================
+    if root.range-visible: Rectangle {
+        background: #0d14202e;
+
+        TouchArea {
+            clicked => { root.range-visible = false; }
+        }
+
+        Rectangle {
+            width: 460px;
+            height: 300px;
+            x: (root.width - self.width) / 2;
+            y: 150px;
+            border-radius: 14px;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-color: #0d142033;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 14px;
+                alignment: start;
+
+                // 标题行：右侧放关闭按钮
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.range-mode == 0 ? "选定范围同步" : "导出所选月份";
+                        font-size: 15px;
+                        font-weight: 700;
+                        color: Theme.ink;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 26px;
+                        height: 26px;
+                        border-radius: 7px;
+                        background: range-close.has-hover ? #eef1f6 : transparent;
+
+                        Path {
+                            x: (parent.width - 9px) / 2;
+                            y: (parent.height - 9px) / 2;
+                            width: 9px;
+                            height: 9px;
+                            viewbox-width: 9;
+                            viewbox-height: 9;
+                            commands: "M 1 1 L 8 8 M 8 1 L 1 8";
+                            stroke: Theme.muted;
+                            stroke-width: 1.5px;
+                            fill: transparent;
+                        }
+
+                        range-close := TouchArea {
+                            x: 0;
+                            y: 0;
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: pointer;
+                            clicked => { root.range-visible = false; }
+                        }
+                    }
+                }
+                Text { text: root.range-mode == 0 ? "选择起止月份，逐月拉取考勤数据" : "选择起止月份，每个月导出一个工作表"; font-size: 12px; color: Theme.muted; vertical-stretch: 0; }
+
+                // 起始
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "开始"; font-size: 12.5px; color: Theme.ink-2; width: 44px; vertical-alignment: center; }
+                    AppButton { compact: true; text: "‹"; clicked => { root.range-step(0, -1); } }
+                    Rectangle {
+                        width: 66px; height: 30px; border-radius: 7px;
+                        border-width: 1px; border-color: Theme.line; background: #fbfcfe;
+                        TextInput {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: parent.height;
+                            font-size: 13px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            text: root.rs-year-text;
+                            edited => { root.range-type(0, self.text); }
+                            accepted => { root.range-commit(0); }
+                        }
+                    }
+                    AppButton { compact: true; text: "›"; clicked => { root.range-step(0, 1); } }
+                    AppButton { compact: true; text: "‹"; clicked => { root.range-step(1, -1); } }
+                    Rectangle {
+                        width: 52px; height: 30px; border-radius: 7px;
+                        border-width: 1px; border-color: Theme.line; background: #fbfcfe;
+                        TextInput {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: parent.height;
+                            font-size: 13px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            text: root.rs-month-text;
+                            edited => { root.range-type(1, self.text); }
+                            accepted => { root.range-commit(1); }
+                        }
+                    }
+                    AppButton { compact: true; text: "›"; clicked => { root.range-step(1, 1); } }
+                }
+
+                // 结束
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "结束"; font-size: 12.5px; color: Theme.ink-2; width: 44px; vertical-alignment: center; }
+                    AppButton { compact: true; text: "‹"; clicked => { root.range-step(2, -1); } }
+                    Rectangle {
+                        width: 66px; height: 30px; border-radius: 7px;
+                        border-width: 1px; border-color: Theme.line; background: #fbfcfe;
+                        TextInput {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: parent.height;
+                            font-size: 13px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            text: root.re-year-text;
+                            edited => { root.range-type(2, self.text); }
+                            accepted => { root.range-commit(2); }
+                        }
+                    }
+                    AppButton { compact: true; text: "›"; clicked => { root.range-step(2, 1); } }
+                    AppButton { compact: true; text: "‹"; clicked => { root.range-step(3, -1); } }
+                    Rectangle {
+                        width: 52px; height: 30px; border-radius: 7px;
+                        border-width: 1px; border-color: Theme.line; background: #fbfcfe;
+                        TextInput {
+                            x: 4px;
+                            width: parent.width - 8px;
+                            height: parent.height;
+                            font-size: 13px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            horizontal-alignment: center;
+                            text: root.re-month-text;
+                            edited => { root.range-type(3, self.text); }
+                            accepted => { root.range-commit(3); }
+                        }
+                    }
+                    AppButton { compact: true; text: "›"; clicked => { root.range-step(3, 1); } }
+                }
+
+                // 快捷
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Text { text: "快捷"; font-size: 12.5px; color: Theme.ink-2; width: 44px; vertical-alignment: center; }
+                    AppButton { text: "近 3 个月"; clicked => { root.range-quick(0); } }
+                    AppButton { text: "近 6 个月"; clicked => { root.range-quick(1); } }
+                    AppButton { text: "今年"; clicked => { root.range-quick(2); } }
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    AppButton { text: "取消"; clicked => { root.range-visible = false; } }
+                    AppButton {
+                        text: root.range-mode == 0 ? "开始同步" : "选择文件并导出";
+                        primary: true;
+                        clicked => {
+                            if root.range-mode == 0 {
+                                root.range-sync();
+                            } else {
+                                root.range-export();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 登录面板打开时摘掉输入法，避免中文输入法把字母变成候选词
+    changed login-visible => { root.ime-disable(root.login-visible); }
+
+    // ================= 登录面板 =================
+    if root.login-visible: Rectangle {
+        background: #0d14202e;
+
+        backdrop := TouchArea {
+            clicked => { root.login-cancel(); }
+        }
+
+        Rectangle {
+            width: 480px;
+            height: 336px;
+            x: (root.width - self.width) / 2;
+            y: 140px;
+            border-radius: 14px;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-color: #0d142033;
+            drop-shadow-blur: 28px;
+            drop-shadow-offset-y: 10px;
+
+            // 挡住点击，避免点面板内部也关闭
+            TouchArea {}
+
+            VerticalLayout {
+                padding: 22px;
+                spacing: 12px;
+                alignment: start;
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: start;
+                    Rectangle { width: 7px; height: 7px; border-radius: 4px; background: Theme.warn; }
+                    Text { text: "登录云创 HR"; font-size: 15px; font-weight: 700; color: Theme.ink; vertical-alignment: center; }
+                }
+
+                Text {
+                    text: "登录态已过期，在这里登录一次即可，之后自动同步";
+                    font-size: 12px;
+                    color: Theme.muted;
+                    vertical-stretch: 0;
+                }
+
+                VerticalLayout {
+                    spacing: 5px;
+                    Text { text: "工号 / 账号"; font-size: 11.5px; color: Theme.muted; vertical-stretch: 0; }
+                    Field {
+                        value <=> root.login-user-value;
+                        preset: root.login-user-preset;
+                        edited(t) => { root.login-filter(0, t); }
+                        submitted => { root.login-submit(); }
+                    }
+                }
+
+                VerticalLayout {
+                    spacing: 5px;
+                    Field {
+                        value <=> root.login-pass-value;
+                        is-password: true;
+                        edited(t) => { root.login-filter(1, t); }
+                        submitted => { root.login-submit(); }
+                    }
+                }
+
+                HorizontalLayout {
+                    spacing: 10px;
+                    alignment: start;
+
+                    VerticalLayout {
+                        spacing: 5px;
+                        width: parent.width - 126px;
+                        Field {
+                            value <=> root.login-code-value;
+                            edited(t) => { root.login-filter(2, t); }
+                            submitted => { root.login-submit(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        width: 116px;
+                        alignment: end;
+                        Rectangle {
+                            width: 116px;
+                            height: 40px;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: Theme.line;
+                            background: #f2f4f8;
+                            Image {
+                                x: 1px; y: 1px;
+                                width: parent.width - 2px;
+                                height: parent.height - 2px;
+                                source: root.captcha-image;
+                                image-fit: contain;
+                            }
+                            TouchArea { mouse-cursor: pointer; clicked => { root.captcha-refresh(); } }
+                        }
+                    }
+                }
+
+
+                if root.login-msg != "": Text {
+                    text: root.login-msg;
+                    font-size: 12px;
+                    color: root.login-msg-error ? Theme.danger : Theme.ok;
+                    vertical-stretch: 0;
+                }
+
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    VerticalLayout { alignment: center; AppButton {
+                        text: "取消";
+                        clicked => { root.login-cancel(); }
+                    } }
+                    VerticalLayout { alignment: center; AppButton {
+                        text: root.login-busy ? "登录中…" : "登录";
+                        primary: true;
+                        active: !root.login-busy;
+                        clicked => { root.login-submit(); }
+                    } }
+                }
+            }
+        }
+    }
+// ================= 同步进度条（不占布局，浮在表格下方留白处） =================
+    if root.progress-visible: Rectangle {
+        x: 16px;
+        y: root.height - 92px;
+        width: root.width - 32px;
+        height: 46px;
+        border-radius: 10px;
+        background: Theme.card-bg;
+        border-width: 1px;
+        border-color: Theme.line;
+        drop-shadow-color: #1b22331f;
+        drop-shadow-blur: 14px;
+        drop-shadow-offset-y: 4px;
+        clip: true;
+
+        // 进度填充：从左往右铺
+        Rectangle {
+            x: 0;
+            y: 0;
+            width: parent.width * root.progress-value;
+            height: parent.height;
+            background: #eaf1ff;
+            animate width { duration: 220ms; }
+        }
+
+        Text {
+            x: 16px;
+            y: 0;
+            width: parent.width - 130px;
+            height: parent.height;
+            text: root.progress-text;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: Theme.brand-ink;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+
+        Text {
+            x: parent.width - 110px;
+            y: 0;
+            width: 94px;
+            height: parent.height;
+            text: Math.round(root.progress-value * 100) + "%";
+            font-size: 12.5px;
+            font-weight: 700;
+            color: Theme.brand;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+        }
+
+        // 底部细线指示当前进度
+        Rectangle {
+            x: 0;
+            y: parent.height - 3px;
+            width: parent.width * root.progress-value;
+            height: 3px;
+            background: Theme.brand;
+            animate width { duration: 220ms; }
+        }
+    }
+    // ================= 完整提示内容 =================
+    if root.notice-visible: Rectangle {
+        background: #0d14202e;
+
+        TouchArea {
+            clicked => { root.notice-visible = false; }
+        }
+
+        Rectangle {
+            width: 440px;
+            height: card-body.preferred-height;
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            border-radius: 14px;
+            background: Theme.card-bg;
+            border-width: 1px;
+            border-color: Theme.line;
+            drop-shadow-color: #0d142033;
+            drop-shadow-blur: 26px;
+            drop-shadow-offset-y: 10px;
+
+            TouchArea {}
+
+            card-body := VerticalLayout {
+                padding: 20px;
+                spacing: 14px;
+                alignment: start;
+
+                Text {
+                    text: "提示";
+                    font-size: 15px;
+                    font-weight: 700;
+                    color: Theme.ink;
+                    vertical-stretch: 0;
+                }
+
+                notice-body := Text {
+                    vertical-stretch: 0;
+                    text: root.notice-text;
+                    font-size: 13px;
+                    color: Theme.ink-2;
+                    wrap: word-wrap;
+                }
+
+                Rectangle { vertical-stretch: 1; }
+
+                HorizontalLayout {
+                    alignment: end;
+                    AppButton {
+                        text: "关闭";
+                        primary: true;
+                        clicked => { root.notice-visible = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // ================= 右下角提示气泡（可堆叠，不占布局） =================
+    toast-stack := Rectangle {
+        visible: root.toasts.length > 0;
+        x: root.width - self.width - 22px;
+        y: root.height - self.height - (root.progress-visible ? 108px : 46px);
+        width: 328px;
+        height: root.toasts.length * 58px - 8px;
+
+        stack-inner := VerticalLayout {
+            width: parent.width;
+            spacing: 8px;
+            alignment: end;
+
+            for t in root.toasts: ToastBubble {
+                width: parent.width;
+                text: t.text;
+                tone: t.tone;
+                item-id: t.id;
+                dismiss(id) => { root.toast-dismiss(id); }
+                body-clicked => { root.notice-text = t.text; root.notice-visible = true; }
+                hover-changed(id, h) => { root.toast-hover-changed(id, h); }
+            }
+        }
+
+    }
+}

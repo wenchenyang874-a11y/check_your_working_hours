@@ -1,0 +1,21 @@
+﻿[package]
+name = "gongshi"
+version = "2.0.0"
+edition = "2021"
+
+[dependencies]
+slint = { version = "1.19", features = ["image-default-formats"] }
+serde_json = "1"
+calamine = "0.39"
+rust_xlsxwriter = "0.79"
+
+[build-dependencies]
+slint-build = "1.19"
+winres = "0.1"
+
+[profile.release]
+opt-level = "z"
+lto = true
+panic = "abort"
+strip = true
+codegen-units = 1
