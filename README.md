@@ -85,6 +85,7 @@ ui\fonts\            内嵌字体
 
 ## 文档
 
+- `CHANGELOG.md`：更新日志，按 Keep a Changelog 组织
 - `AGENTS.md`：给 AI 协作者看的约定、命令和红线
 - `docs/PITFALLS.md`：踩过的坑，改代码前值得先扫一遍
 

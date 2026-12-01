@@ -69,12 +69,25 @@ Start-Sleep -Seconds 5
 - 401 / 403 / 空响应统一按"登录态失效"处理（`NEED_LOGIN`），不要重试，直接弹登录面板。
 - 网络错误重试三次，间隔递增；范围同步时把失败月份名字汇总到状态栏。
 
+## 更新日志
+
+`CHANGELOG.md` 按 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/) 组织，版本号遵循语义化版本。
+
+- 用户能感知的变更才写：新功能、行为调整、缺陷修复、移除、安全修补。纯重构、格式化、依赖升级不写，除非改变了行为。
+- 条目不写「杂项」「若干优化」这类含糊说法，要能看懂改了什么、影响是谁。
+- 分类只用六个：新增、变更、修复、移除、废弃、安全。没有内容的分类不要留空标题。
+- 日常改动写进「未发布」；发版时把「未发布」改成 `[X.Y.Z] - YYYY-MM-DD`，文末补对比链接，再新开一个空的「未发布」。
+- 版本号按语义化版本：修 bug 升补丁位，加功能升次版本位，破坏兼容升主版本位。本项目是桌面程序，用户可见的行为变化都算次版本或补丁。
+- 发布到 GitHub 的 Release 正文可以直接摘 CHANGELOG 对应小节，不要另写一套措辞。
+
 ## 发版清单
 
 1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.0.1 对应 `0x0002_0001_0000_0000`）。
-2. `cargo test` 全绿，`cargo build --release` 出包。
-3. 打两个压缩包：运行包（exe + 使用说明）、源码包（源码 + 字体 + 说明）。源码包要能独立编译，发之前最好解压到临时目录真编一遍。
-4. `git commit` + `git tag -a vX.Y.Z`。
+2. 改 `CHANGELOG.md`：把「未发布」改成 `[X.Y.Z] - YYYY-MM-DD`，正文按 Keep a Changelog 的分类写清用户能感知的变更；文末补该版本的链接，并新开一个空的「未发布」。
+3. `cargo test` 全绿，`cargo build --release` 出包。
+4. 打两个压缩包：运行包（exe + 使用说明）、源码包（源码 + 字体 + 说明 + LICENSE）。源码包要能独立编译，发之前最好解压到临时目录真编一遍。
+5. `git commit` + `git tag -a vX.Y.Z`，推 `main` 和标签。
+6. 在 GitHub 上发 Release，正文直接摘 CHANGELOG 对应小节，附件传上面两个压缩包（资产名用 ASCII，例如 `gongshi-X.Y.Z-win64.zip`）。
 
 ## 已知未决
 
