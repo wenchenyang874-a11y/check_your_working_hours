@@ -541,24 +541,14 @@ fn main() -> Result<(), slint::PlatformError> {
     }
 
 
-    // ---------- 登录框输入过滤：只留字母数字（密码允许符号） ----------
+    // ---------- 登录框输入：密码原样保留，账号放宽，验证码只留字母数字 ----------
     {
         let w = window.as_weak();
         let s = state.clone();
         window.on_login_filter(move |field, text| {
             let Some(win) = w.upgrade() else { return };
             let raw = text.to_string();
-            let filtered: String = raw
-                .chars()
-                .filter(|c| {
-                    if field == 1 {
-                        c.is_ascii_graphic()
-                    } else {
-                        c.is_ascii_alphanumeric()
-                    }
-                })
-                .take(32)
-                .collect();
+            let filtered = sanitize_login_field(field, &raw);
 
             {
                 let mut st = s.lock().unwrap();
@@ -569,7 +559,7 @@ fn main() -> Result<(), slint::PlatformError> {
                 }
             }
 
-            // 有非法字符被去掉时，把干净的内容写回输入框
+            // 只有真的被改写时才回写输入框；密码不参与过滤，这里永远不会动它
             if filtered != raw {
                 match field {
                     0 => win.set_login_user_value(filtered.into()),
@@ -615,16 +605,13 @@ fn main() -> Result<(), slint::PlatformError> {
         let s = state.clone();
         window.on_login_submit(move || {
             let Some(win) = w.upgrade() else { return };
-            // 只保留可见 ASCII，中文输入法打进来的字符会被丢掉
-            let ascii = |v: &str| -> String {
-                v.chars().filter(|c| c.is_ascii_graphic()).collect()
-            };
+            // 直接用输入框里的内容，密码不再做任何字符处理
             let (user, pass, code) = {
                 let st = s.lock().unwrap();
                 (
-                    ascii(&st.login_user),
-                    ascii(&st.login_pass),
-                    ascii(&st.login_code),
+                    st.login_user.clone(),
+                    st.login_pass.clone(),
+                    st.login_code.clone(),
                 )
             };
             store::save_last_job(&s.lock().unwrap().home.clone(), &user);
@@ -1825,6 +1812,36 @@ fn parse_ym(raw: &str) -> Option<(i32, i32)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn 密码不许被改写() {
+        // 空格、中文、全角符号、emoji 都得原样保留，少一个字符就是另一个密码
+        let cases = [
+            "abc 123",
+            "中文密码",
+            "ｐａｓｓ～￥·",
+            "p@ss-w_ord!#$%^&*()",
+            " 前后都有空格 ",
+            "Pässwörd",
+            "密码 Abc 123 ！@#",
+        ];
+        for c in cases {
+            assert_eq!(sanitize_login_field(1, c), c, "密码被改写了：{c}");
+        }
+    }
+
+    #[test]
+    fn 账号保留符号只去空白() {
+        assert_eq!(sanitize_login_field(0, "913590"), "913590");
+        assert_eq!(sanitize_login_field(0, "wen.chen_yang@x"), "wen.chen_yang@x");
+        assert_eq!(sanitize_login_field(0, " a b\tc "), "abc");
+    }
+
+    #[test]
+    fn 验证码只留字母数字() {
+        assert_eq!(sanitize_login_field(2, "y1ky"), "y1ky");
+        assert_eq!(sanitize_login_field(2, "y1 中k y"), "y1ky");
+    }
+
 
     #[test]
     fn 时间输入_各种写法() {
@@ -1926,6 +1943,27 @@ fn record_op(msg: &str) {
 
 
 /// 按字段序号取出对应的缓冲和光标位置
+/// 登录框各字段的字符处理。
+///
+/// 密码必须原样保留：少一个字符、少一个空格，那都是另一个密码，会让人登不上却看不出原因。
+/// 账号只去掉空白和控制字符，点、@、下划线、短横线之类要留着。
+/// 验证码是图上的字母数字，多留无益。
+fn sanitize_login_field(field: i32, raw: &str) -> String {
+    match field {
+        0 => raw
+            .chars()
+            .filter(|c| !c.is_whitespace() && !c.is_control())
+            .take(64)
+            .collect(),
+        1 => raw.to_string(),
+        _ => raw
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .take(8)
+            .collect(),
+    }
+}
+
 fn login_field(st: &mut AppState, field: i32) -> (&mut String, &mut usize) {
     match field {
         0 => (&mut st.login_user, &mut st.login_user_caret),
