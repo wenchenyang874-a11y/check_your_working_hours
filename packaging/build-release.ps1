@@ -19,9 +19,8 @@ Set-Location $root
 $version = (Select-String -Path "Cargo.toml" -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
 Write-Host "版本: $version"
 
-# 先关掉正在跑的程序，否则链接会失败（os error 5）
-Get-Process gongshi, CYWH -ErrorAction SilentlyContinue | Stop-Process -Force
-Start-Sleep -Seconds 1
+# 不主动结束正在运行的程序：只有链接真的被占用时才关掉重试，
+# 免得把用户正在用的窗口无故关掉。
 
 $cargo = if (Test-Path "$env:USERPROFILE\.cargo\bin\cargo.exe") {
     "$env:USERPROFILE\.cargo\bin\cargo.exe"
@@ -36,8 +35,27 @@ if (-not $SkipTests) {
 }
 
 Write-Host "编译 release…"
-& $cargo build --release
-if ($LASTEXITCODE -ne 0) { throw "编译失败" }
+# cargo 把告警写在 stderr，这里暂关 Stop 免得被当成异常
+$prevEap = $ErrorActionPreference
+$ErrorActionPreference = "Continue"
+$buildLog = (& $cargo build --release 2>&1 | Out-String)
+$ErrorActionPreference = $prevEap
+Write-Host $buildLog
+if ($LASTEXITCODE -ne 0) {
+    $locked = $buildLog -match 'os error 5|拒绝访问|Access is denied'
+    if (-not $locked) { throw "编译失败" }
+    # 只关掉"正在运行的正是这次编译产物"的进程，安装版、便携版一律不碰
+    $targetPath = (Resolve-Path "target\release\CYWH.exe").Path
+    $holders = Get-Process CYWH -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $targetPath }
+    if (-not $holders) {
+        throw "链接被占用，但没有进程在运行 target\release\CYWH.exe，请先排查占用"
+    }
+    Write-Host "链接被占用，关闭正在运行的编译产物实例后重试…" -ForegroundColor Yellow
+    $holders | Stop-Process -Force
+    Start-Sleep -Seconds 2
+    & $cargo build --release
+    if ($LASTEXITCODE -ne 0) { throw "编译失败" }
+}
 $exe = "target\release\CYWH.exe"
 if (-not (Test-Path $exe)) { throw "没有产出 $exe" }
 
