@@ -11,7 +11,7 @@ Rust + Slint 的 Windows 桌面程序，从云创 HR 拉考勤、算工时。界
 ## 常用命令
 
 ```powershell
-cargo test                 # 19 个测试，改动提交前必须过
+cargo test                 # 21 个测试，改动提交前必须过
 cargo build                # debug，约 10 秒
 cargo build --release      # release，约 1.5 分钟，产物 target\release\CYWH.exe
 ```
@@ -68,7 +68,7 @@ Start-Sleep -Seconds 5
 
 ## 自动更新
 
-- 更新源是 GitHub Releases：`src/update.rs` 查 `releases/latest`，安装包附件名是 `cywh-install-<版本>.exe`，客户端按 `cywh-install` 前缀加 `.exe` 后缀匹配，同时兼容早期的 `cywh-install.exe`。发布时除了带版本号的安装包，**再传一份改成 `cywh-install.exe` 的同一文件**，否则还停在 2.1.0 的老客户端认不出新附件。
+- 更新源是 GitHub Releases：`src/update.rs` 查 `releases/latest`，安装包附件名是 `cywh-install-<版本>.exe`，客户端按 `cywh-install` 前缀加 `.exe` 后缀匹配，同时兼容早期的 `cywh-install.exe`。发布时只传带版本号的那个安装包即可。
 - 版本比较只看 `major.minor.patch`，忽略标签的 `v` 前缀；`Cargo.toml` 的版本必须和最新 Release 的 tag 对得上，否则会反复提示更新。
 - 下载到 `%LOCALAPPDATA%\工时工具\update\` 后自动拉起安装包并退出；关闭旧进程和覆盖文件由安装程序负责，应用侧不要自己替换 exe。
 - 请求统一带 `--http1.1 --ssl-no-revoke` 并重试三次，这台机器上系统 curl 偶发 schannel 握手失败，去掉之后后台检查会随机失败。
@@ -93,7 +93,7 @@ Start-Sleep -Seconds 5
 
 ## 发版清单
 
-1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.2.0 对应 `0x0002_0002_0000_0000`）。
+1. 三处版本号同步：`Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion` / `FileVersion` 字符串、`build.rs` 两个 `set_version_info` 的数字（2.2.1 对应 `0x0002_0002_0001_0000`）。
 2. 改 `CHANGELOG.md`：把「未发布」改成 `[X.Y.Z] - YYYY-MM-DD`，文末补该版本的链接，并新开一个空的「未发布」。
 3. 跑 `powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1`：它会跑测试、编译 release、用 Inno Setup 打 `dist\cywh-install-X.Y.Z.exe`，再打便携包和源码包。脚本不会主动结束任何程序；只有链接被编译产物自身占用（os error 5）时才关掉那个实例后重试。
 4. `git commit` + `git tag -a vX.Y.Z`，推 `main` 和标签。
