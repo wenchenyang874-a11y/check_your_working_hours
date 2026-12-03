@@ -103,7 +103,6 @@ fn main() -> Result<(), slint::PlatformError> {
         window.set_update_available(true);
         window.set_update_version("9.9.9".into());
     }
-
     if std::env::args().any(|a| a == "--pressed-ui") {
         window.set_pressed_demo(true);
     }
@@ -1088,7 +1087,15 @@ fn main() -> Result<(), slint::PlatformError> {
                 (st.year, st.month, st.home.clone())
             };
 
-            let parsed = match compute::parse_time_input(&text.to_string()) {
+            // 表格空着时显示的是 --:--，点进去再点出来会把这串占位符当输入提交，
+            // 这里先拦掉：既不报格式错误，也不写数据。
+            let raw = text.to_string();
+            if compute::is_time_placeholder(&raw) {
+                render_month(&win, &s);
+                return;
+            }
+
+            let parsed = match compute::parse_time_input(&raw) {
                 Some(v) => v,
                 None => {
                     set_status(&win, "时间格式认不出来，可以这样写：9:30、930、093000", 2);
@@ -2046,6 +2053,40 @@ mod tests {
         }
     }
 
+    /// 键盘上能打出来的字符，逐个验证密码不会被改写、也不会被 JSON 转义弄坏
+    #[test]
+    fn 密码可输入字符全量不被改写() {
+        let mut chars: Vec<char> = (0x20u8..=0x7E).map(|b| b as char).collect();
+        // 全角 ASCII、中文标点、常用汉字
+        chars.extend((0xFF01u32..=0xFF5E).filter_map(char::from_u32));
+        chars.extend("，。！？；：、（）【】《》〈〉“”‘’—…·￥".chars());
+        chars.extend("你好世界密码测试中英文数字年月日工时".chars());
+        chars.extend(['〇', '「', '」', '・', '～']);
+
+        for c in chars {
+            let raw: String = std::iter::once(c).collect();
+            assert_eq!(sanitize_login_field(1, &raw), raw, "密码被改写了：{c:?}");
+
+            let body = crate::api::login_body("913590", &raw, "ab12", "key-1");
+            let parsed: serde_json::Value = serde_json::from_str(&body)
+                .unwrap_or_else(|e| panic!("请求体不是合法 JSON（字符 {c:?}）：{e}"));
+            assert_eq!(
+                parsed["password"].as_str().unwrap_or(""),
+                raw,
+                "请求体里的密码变了：{c:?}"
+            );
+        }
+    }
+
+    /// 混合长密码：引号、反斜杠、制表符、中文、全角混在一起
+    #[test]
+    fn 混合密码在请求体里保持原样() {
+        let pw = "a\"b\\c\td中Ａ１～「」'#$%^&*()[]{}<>|/`~";
+        let body = crate::api::login_body("913590", pw, "ab12", "k");
+        let parsed: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(parsed["password"].as_str().unwrap(), pw);
+    }
+
     #[test]
     fn 账号保留符号只去空白() {
         assert_eq!(sanitize_login_field(0, "913590"), "913590");
@@ -2097,6 +2138,15 @@ mod tests {
     fn 时间输入_空串表示清空() {
         assert_eq!(compute::parse_time_input(""), Some(None));
         assert_eq!(compute::parse_time_input("   "), Some(None));
+        // 表格空着时的占位符不能当成格式错误
+        assert_eq!(compute::parse_time_input("--:--"), Some(None));
+        assert_eq!(compute::parse_time_input(" -- "), Some(None));
+        assert_eq!(compute::parse_time_input(":"), Some(None));
+        assert!(compute::is_time_placeholder("--:--"));
+        assert!(compute::is_time_placeholder("："));
+        assert!(!compute::is_time_placeholder(""));
+        assert!(!compute::is_time_placeholder("9:30"));
+        assert!(!compute::is_time_placeholder("--:3--"));
     }
 
     #[test]

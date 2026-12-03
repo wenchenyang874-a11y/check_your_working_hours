@@ -268,12 +268,28 @@ pub fn build_month(
 
     (first, second, stats)
 }
+/// 表格里没打卡时显示的占位符（`--:--` 之类）：只有短横线和冒号、没有数字。
+/// 这种文本要当成"没填"，不能按格式错误处理。
+pub fn is_time_placeholder(raw: &str) -> bool {
+    let t = raw.trim();
+    if t.is_empty() {
+        return false;
+    }
+    if t.chars().any(|c| c.is_ascii_digit()) {
+        return false;
+    }
+    t.chars().all(|c| matches!(c, '-' | ':' | '－' | '：' | '—' | '–') || c.is_whitespace())
+}
+
 /// 解析用户输入的时间，尽量宽容：
 /// 9 / 9:30 / 930 / 0930 / 9:30:15 / 093015 / 9.30 / 9点30 / 9点30分 / 9时30分15秒
 /// 返回规范化的 HH:MM:SS；空输入返回 Some(None) 表示清空；无法解析返回 None
 pub fn parse_time_input(raw: &str) -> Option<Option<String>> {
     let text: String = raw.trim().to_string();
     if text.is_empty() {
+        return Some(None);
+    }
+    if is_time_placeholder(&text) {
         return Some(None);
     }
 

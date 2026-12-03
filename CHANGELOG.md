@@ -16,6 +16,13 @@
 
 ## [未发布]
 
+## [2.2.1] - 2026-12-03
+
+### 修复
+
+- 点击空白的打卡时间格子再点出去，不再误报「时间格式认不出来」；`--:--` 只是占位符，现在按未填写处理，不会写入数据
+- 打卡时间解析器也把占位符当作空值，避免其它入口传入时误判
+
 ## [2.2.0] - 2026-12-01
 
 ### 变更
@@ -102,7 +109,8 @@
 - Excel 导入导出，一个月一个工作表
 - 工号记忆
 
-[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.2.0...HEAD
+[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.2.1...HEAD
+[2.2.1]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.2.1
 [2.2.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.2.0
 [2.1.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.1.0
 [2.0.2]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.0.2

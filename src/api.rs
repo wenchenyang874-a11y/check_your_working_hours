@@ -286,6 +286,17 @@ fn base64_decode(input: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// 登录请求体。密码原样写进 JSON，交给 serde_json 转义，不做任何字符处理。
+pub fn login_body(username: &str, password: &str, captcha: &str, check_key: &str) -> String {
+    let body = json!({
+        "username": username,
+        "password": password,
+        "captcha": captcha,
+        "checkKey": check_key,
+        "remember_me": true
+    });
+    serde_json::to_string(&body).unwrap_or_default()
+}
 /// 登录，成功后保存令牌并返回工号姓名
 pub fn login(
     home: &Path,
@@ -294,14 +305,8 @@ pub fn login(
     captcha: &str,
     check_key: &str,
 ) -> Result<Value, String> {
-    let body = json!({
-        "username": username,
-        "password": password,
-        "captcha": captcha,
-        "checkKey": check_key,
-        "remember_me": true
-    });
-    let body_str = serde_json::to_string(&body).unwrap_or_default();
+
+    let body_str = login_body(username, password, captcha, check_key);
 
     let text = curl_post_json(&format!("{ORIGIN}/auth/sys/login"), &body_str, 25)?;
     let payload: Value = serde_json::from_str(&text)
