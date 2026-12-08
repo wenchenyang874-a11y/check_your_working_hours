@@ -80,6 +80,8 @@ powershell -ExecutionPolicy Bypass -File packaging\build-release.ps1
 
 删掉整个目录等于重置：下次启动会要求重新登录，历史缓存也没了。
 
+调试版改用独立的 `%LOCALAPPDATA%\工时工具-debug\`，不会读取或覆盖正式版的登录态、账号、缓存、日志和更新下载。验证码与登录请求的临时文件按进程区分，支持同时运行调试版和正式版。
+
 ## 项目结构
 
 ```

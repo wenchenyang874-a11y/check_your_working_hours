@@ -6,10 +6,10 @@
         res.set_icon("ui/app.ico");
         res.set("ProductName", "CYWH");
         res.set("FileDescription", "CYWH · 云创 HR 考勤同步");
-        res.set("ProductVersion", "2.2.1");
-        res.set("FileVersion", "2.2.1");
-        res.set_version_info(winres::VersionInfo::PRODUCTVERSION, 0x0002_0002_0001_0000);
-        res.set_version_info(winres::VersionInfo::FILEVERSION, 0x0002_0002_0001_0000);
+        res.set("ProductVersion", "2.3.0");
+        res.set("FileVersion", "2.3.0");
+        res.set_version_info(winres::VersionInfo::PRODUCTVERSION, 0x0002_0003_0000_0000);
+        res.set_version_info(winres::VersionInfo::FILEVERSION, 0x0002_0003_0000_0000);
         if let Err(e) = res.compile() {
             println!("cargo:warning=设置图标失败：{e}");
         }

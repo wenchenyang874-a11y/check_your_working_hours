@@ -310,6 +310,8 @@ export component AppWindow inherits Window {
     callback cell-committed(int, int, string);
     callback ime-disable(bool);
     callback login-cancel();
+    // 登录面板可见性变化：Rust 用它决定验证码是否自动刷新
+    callback login-visibility-changed(bool);
     callback toast-hover-changed(int, bool);
     callback toast-dismiss(int);
     callback login-field-changed(int, string);
@@ -718,18 +720,19 @@ export component AppWindow inherits Window {
                         border-color: Theme.line;
                         background: #fbfcfe;
 
-                        TextInput {
+                        adjustment-input := TextInput {
                             x: 6px;
                             width: parent.width - 12px;
                             height: parent.height;
-                            text: root.adjustment-text;
+                            // 双向绑定，过滤后的值才能写回输入框
+                            text <=> root.adjustment-text;
                             font-size: 13px;
                             single-line: true;
                             vertical-alignment: center;
                             edited => { root.adjustment-filter(self.text); }
                             accepted => { root.adjustment-commit(); }
                         }
-                        // 和网页版一致的占位提示
+                        // 和网页版一致的占位提示；聚焦输入时隐藏，避免盖住光标
                         Text {
                             x: 6px;
                             width: parent.width - 12px;
@@ -738,7 +741,7 @@ export component AppWindow inherits Window {
                             font-size: 13px;
                             color: #aab2c0;
                             vertical-alignment: center;
-                            visible: root.adjustment-text == "";
+                            visible: root.adjustment-text == "" && !adjustment-input.has-focus;
                         }
                     }
                 }
@@ -1142,8 +1145,12 @@ export component AppWindow inherits Window {
         }
     }
 
-    // 登录面板打开时摘掉输入法，避免中文输入法把字母变成候选词
-    changed login-visible => { root.ime-disable(root.login-visible); }
+    // 登录面板打开时摘掉输入法，避免中文输入法把字母变成候选词；
+    // 同时通知 Rust：面板可见时验证码要按有效期自动刷新
+    changed login-visible => {
+        root.ime-disable(root.login-visible);
+        root.login-visibility-changed(root.login-visible);
+    }
 
     // ================= 登录面板 =================
     if root.login-visible: Rectangle {

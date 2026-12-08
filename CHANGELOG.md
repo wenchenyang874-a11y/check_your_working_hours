@@ -16,6 +16,18 @@
 
 ## [未发布]
 
+## [2.3.0] - 2026-12-08
+
+### 新增
+
+- 登录面板打开期间验证码每 90 秒自动换一张，换图时清空已输入的验证码，避免拿旧字母配新图
+
+### 修复
+
+- 登录请求遇到瞬时 TLS 握手失败等网络错误时自动重试三次，不再需要关闭并重新打开登录窗口；失败时显示 curl 的具体错误信息
+- 登录失败（包括网络失败）后立即刷新验证码，不再继续使用可能已经过期的那张
+- 工资天数修正支持输入正负号，聚焦输入时不再显示占位提示文字
+
 ## [2.2.1] - 2026-12-03
 
 ### 修复
@@ -109,7 +121,8 @@
 - Excel 导入导出，一个月一个工作表
 - 工号记忆
 
-[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.2.1...HEAD
+[未发布]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/compare/v2.2.1...v2.3.0
 [2.2.1]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.2.1
 [2.2.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.2.0
 [2.1.0]: https://github.com/wenchenyang874-a11y/check_your_working_hours/releases/tag/v2.1.0

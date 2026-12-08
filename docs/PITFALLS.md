@@ -92,6 +92,16 @@ Slint 的字符串只有 `is-empty`、大小写转换等少数内建函数，没
 ### Slint 什么时候开输入法
 只有**可编辑**的 `TextInput` 获得焦点时才发 `InputMethodRequest::Enable`（`i-slint-core/src/items/text.rs` 里判断 `read_only()`）。所以自绘的 `FocusScope` 天然不会唤起输入法。
 
+### 输入法的几种"强制英文"方案都试过，别再来一遍
+在完整性级别正常（Medium）的前提下逐一实测过：
+
+- **`ITfConfigureSystemKeystrokeFeed::DisableSystemKeystrokeFeed`**：调用成功（注意必须先 `CoInitializeEx`，否则返回 `0x800401F0`），但豆包输入法照样弹候选、中文照样进输入框。
+- **线程级 `GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION` 设为 `TF_CONVERSIONMODE_ALPHANUMERIC`**：调用成功，同样对豆包输入法无效。
+- **子类化窗口吞 `WM_IME_*`**：确实能让中文组不上，但符号（`-`、`+` 等）常由输入法转成 `WM_IME_CHAR` 传来，一并吞掉会让密码、验证码框打不出符号，不可接受。
+- **`ActivateKeyboardLayout` 切英文键盘**：能彻底解决符号问题，但会改变整机输入法状态，严重影响正常使用，已回滚。
+
+**结论**：第三方 TSF 输入法对这些标准接口的响应不可预期，改动面又大。当前版本保持原生 `TextInput` + 接受输入法，不要再做这类"强制英文"改造。真要解决，需要产品层面接受"输入法仍会弹候选"这个现状。
+
 ### 自绘输入框的代价
 不唤起输入法的同时，也失去了：原生光标、选区、方向键、点击定位、复制粘贴。这几样都要自己实现，而且上面提到的"拿不到点击坐标"会让点击定位直接做不成。**结论：用原生 `TextInput`，接受输入法。**
 
@@ -106,6 +116,11 @@ Slint 的字符串只有 `is-empty`、大小写转换等少数内建函数，没
 最早的代码只看 body 是否为空，把"令牌过期"当成"网络错误"，于是不停重试、界面不弹登录。
 
 **处理**：curl 加 `-w "\n__HTTP__%{http_code}"` 取状态码，401/403/空 body 统一判为登录态失效，不重试，直接弹登录面板。
+
+### 首次登录偶发 `curl 退出码 Some(35)`，重开登录窗口又成功
+这是 Schannel 的瞬时 TLS 握手失败，不是账号密码或验证码错误。登录原本只调用一次 curl，所以用户只能手动重开来再试一次；验证码和考勤请求已有重试，登录却漏掉了。
+
+**处理**：登录的网络失败也重试三次、间隔递增，请求体尤其是密码必须原样复用；curl 统一带 `--http1.1 --ssl-no-revoke`。同时保留 `-sS` 并把 stderr 显示出来，否则只有 `Some(35)`，没法判断具体原因。401/403 不属于这种网络重试。
 
 ### 验证码永远不对
 验证码有时效，面板开着一两分钟再提交必然失败；失败后不换图，用户会一直用过期的那张。
@@ -141,11 +156,47 @@ Slint 的字符串只有 `is-empty`、大小写转换等少数内建函数，没
 
 ## 七、构建与发版
 
+### 双击能开窗口，但验证码空白、所有输入框打不了字、也没有 app.log
+**症状**：从 `target\debug\CYWH.exe` 启动，界面和表格都正常显示，但登录面板的验证码区域是空的，任何输入框都输入不了，`%LOCALAPPDATA%\工时工具-debug\app.log` 也没有新行。同一份 exe 复制到别的目录运行就一切正常，管理员运行也正常。
+
+**原因**：exe 带了 **`Mandatory Label\Low Mandatory Level`**。带低完整性标签的可执行文件会被 Windows 以 Low 完整性启动。Low 进程：
+- 写不了 Medium 的 `%LOCALAPPDATA%` 目录，`store::log` 的错误是被静默丢弃的，所以"没有日志"；
+- 写不了 `%TEMP%` 里的验证码图片，所以验证码空白；
+- 受 UIPI 限制，无法和 Medium 完整性级别的输入法/TSH 通信，所以"打不了字"、按钮点击也可能异常。
+
+这里的低标签来自**工作区目录本身**：`Z:\my_work\CYWH` 上有可继承的 `Mandatory Label\Low Mandatory Level:(OI)(CI)(NW)`（DSH 沙箱给它加的），在其中构建出的 exe 会继承该标签。用户自己的安装版在 `D:\Program Files` 下没有这个标签，所以一直正常。
+
+**判定方法**：
+```powershell
+icacls "Z:\my_work\CYWH\target\debug\CYWH.exe"      # 看有没有 Low Mandatory Level
+```
+或用 `GetTokenInformation(TokenIntegrityLevel)` 读进程令牌：正常是 `IL-RID=8192`（Medium），出问题是 **4096（Low）**。
+
+**处理**（任选其一）：
+- 构建到工作区之外的目录，产物重新获得 Medium 标签：
+  ```powershell
+  $env:CARGO_TARGET_DIR = 'Z:\my_work\temp\cywh-target'
+  cargo build
+  # 产物：Z:\my_work\temp\cywh-target\debug\CYWH.exe
+  ```
+- 或者在**管理员** PowerShell 里去掉工作区的继承标签（普通权限会失败，因为没有修改安全标签的特权）：
+  ```powershell
+  icacls "Z:\my_work\CYWH" /setintegritylevel (OI)(CI)Medium /T
+  ```
+- 快速验证：启动后看 `%LOCALAPPDATA%\工时工具-debug\app.log` 是否新增"启动（slint 版）"。
+
+**不要**把这个现象当成输入法问题去改 TSF/输入法代码：输入框和输入法都是好的，是进程被降到了 Low 完整性。
+
 ### `拒绝访问。 (os error 5)`
 程序还在运行，链接器覆盖不了 exe。**处理**：编译前 `Get-Process gongshi | Stop-Process -Force`。
 
 ### `cargo` 不在 PATH
 用 `%USERPROFILE%\.cargo\bin\cargo.exe`。
+
+### 调试版和正式版共用资源
+两者最初都读写 `%LOCALAPPDATA%\工时工具\`，验证码还共用 `%TEMP%\gongshi-captcha.jpg`，多开时可能互相覆盖登录态或验证码。
+
+**处理**：`store::data_home` 在 debug 下改用 `%LOCALAPPDATA%\工时工具-debug\`，release 保持原目录；验证码和登录请求临时文件名加入进程 ID。新增调试资源时不要重新写回正式版目录。
 
 ### 版本号要改三处
 `Cargo.toml` 的 `version`、`build.rs` 的 `ProductVersion`/`FileVersion` 字符串、`build.rs` 两个 `set_version_info` 数字（2.0.1 → `0x0002_0001_0000_0000`）。漏改第二处的话 exe 属性里还是旧版本。

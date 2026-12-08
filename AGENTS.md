@@ -11,10 +11,19 @@ Rust + Slint 的 Windows 桌面程序，从云创 HR 拉考勤、算工时。界
 ## 常用命令
 
 ```powershell
-cargo test                 # 21 个测试，改动提交前必须过
+cargo test                 # 22 个测试，改动提交前必须过
 cargo build                # debug，约 10 秒
 cargo build --release      # release，约 1.5 分钟，产物 target\release\CYWH.exe
 ```
+
+**构建目录注意**：如果工作区目录带了可继承的 `Mandatory Label\Low Mandatory Level`（用 `icacls "Z:\my_work\CYWH"` 能看到的行），在这里构建出的 exe 会被 Windows 以 **Low 完整性**启动，表现为"验证码空白、任何输入框都打不了字、没有 app.log"，很容易被误判成输入法或权限 bug。处理办法：用管理员执行一次 `icacls "Z:\my_work\CYWH" /setintegritylevel (OI)(CI)Medium /T`，或把产物建到工作区外：
+
+```powershell
+$env:CARGO_TARGET_DIR = 'Z:\my_work\temp\cywh-target'
+cargo build   # 产物在 cywh-target\debug\CYWH.exe
+```
+
+详见 `docs/PITFALLS.md`「双击能开窗口，但验证码空白、所有输入框打不了字」。
 
 **编译前不需要关掉正在运行的程序**：用户跑的安装版/便携版和 `target\release\CYWH.exe` 是两个文件，互不影响。
 只有编译时真的报 `拒绝访问。 (os error 5)`，才说明有个实例正在运行这份编译产物，这时只关那一个：
@@ -56,7 +65,7 @@ Start-Sleep -Seconds 5
 | `ui/theme.slint` | 配色、`AppButton`、`Cell`、`Field`、`KeyField` 等通用件 | 通用件改动会波及全界面 |
 | `packaging/installer.iss` | Inno Setup 安装包脚本 | 改了安装目录策略或快捷方式要同步 README |
 
-数据文件都在 `%LOCALAPPDATA%\工时工具\`，其中 `session.json` 含令牌，不要打印内容。
+正式版数据在 `%LOCALAPPDATA%\工时工具\`，调试版独立使用 `%LOCALAPPDATA%\工时工具-debug\`。其中 `session.json` 含令牌，不要打印内容；验证码和登录请求的临时文件按进程隔离。
 
 ## 界面约定
 
@@ -70,7 +79,7 @@ Start-Sleep -Seconds 5
 
 - 更新源是 GitHub Releases：`src/update.rs` 查 `releases/latest`，安装包附件名是 `cywh-install-<版本>.exe`，客户端按 `cywh-install` 前缀加 `.exe` 后缀匹配，同时兼容早期的 `cywh-install.exe`。发布时只传带版本号的那个安装包即可。
 - 版本比较只看 `major.minor.patch`，忽略标签的 `v` 前缀；`Cargo.toml` 的版本必须和最新 Release 的 tag 对得上，否则会反复提示更新。
-- 下载到 `%LOCALAPPDATA%\工时工具\update\` 后自动拉起安装包并退出；关闭旧进程和覆盖文件由安装程序负责，应用侧不要自己替换 exe。
+- 下载到当前构建独立数据目录的 `update\` 后自动拉起安装包并退出；关闭旧进程和覆盖文件由安装程序负责，应用侧不要自己替换 exe。
 - 请求统一带 `--http1.1 --ssl-no-revoke` 并重试三次，这台机器上系统 curl 偶发 schannel 握手失败，去掉之后后台检查会随机失败。
 - 界面验证用的调试开关：`--update-ui`（伪装有更新）、`--downloading`（伪装下载到 42%）、`--pressed-ui`（强制按钮按下态）、`--check-now`（启动即检查一次）、`--fake-update-file=路径`（把更新地址指到本地安装包，用来验证下载和拉起安装程序）。
 

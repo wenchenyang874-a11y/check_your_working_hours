@@ -77,7 +77,9 @@ fn curl_get(url: &str, timeout: u32) -> Result<String, String> {
     quiet(&mut cmd);
     let out = cmd
         .args([
-            "-s",
+            "-sS",
+            "--http1.1",
+            "--ssl-no-revoke",
             "--max-time",
             &timeout.to_string(),
             "-H",
@@ -139,7 +141,9 @@ fn get_with_auth_once(
     // 把 HTTP 状态码附在输出末尾，便于区分“过期”和“真的没数据”
     let out = cmd
         .args([
-            "-s",
+            "-sS",
+            "--http1.1",
+            "--ssl-no-revoke",
             "--max-time",
             &timeout.to_string(),
             "-w",
@@ -174,19 +178,39 @@ fn get_with_auth_once(
 }
 
 
+/// TLS 握手等瞬时网络失败时重试；请求体每次原样使用，密码不做任何处理。
 fn curl_post_json(url: &str, body: &str, timeout: u32) -> Result<String, String> {
+    let mut last_err = String::new();
+    for attempt in 0..3 {
+        match curl_post_json_once(url, body, timeout) {
+            Ok(text) => return Ok(text),
+            Err(e) => last_err = e,
+        }
+        if attempt < 2 {
+            std::thread::sleep(std::time::Duration::from_millis(700 * (attempt + 1) as u64));
+        }
+    }
+    Err(last_err)
+}
+
+fn curl_post_json_once(url: &str, body: &str, timeout: u32) -> Result<String, String> {
     let stamp = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_nanos())
         .unwrap_or(0);
-    let tmp = std::env::temp_dir().join(format!("gongshi-login-{stamp}.json"));
+    let tmp = std::env::temp_dir().join(format!(
+        "gongshi-login-{}-{stamp}.json",
+        std::process::id()
+    ));
     std::fs::write(&tmp, body).map_err(|e| format!("写临时请求体失败：{e}"))?;
 
     let mut cmd = std::process::Command::new("curl.exe");
     quiet(&mut cmd);
     let out = cmd
         .args([
-            "-s",
+            "-sS",
+            "--http1.1",
+            "--ssl-no-revoke",
             "--max-time",
             &timeout.to_string(),
             "-X",
@@ -204,7 +228,11 @@ fn curl_post_json(url: &str, body: &str, timeout: u32) -> Result<String, String>
 
     let out = out.map_err(|e| format!("调用 curl 失败：{e}"))?;
     if !out.status.success() {
-        return Err(format!("curl 退出码 {:?}", out.status.code()));
+        let detail = String::from_utf8_lossy(&out.stderr).trim().to_string();
+        if detail.is_empty() {
+            return Err(format!("curl 退出码 {:?}", out.status.code()));
+        }
+        return Err(format!("curl 退出码 {:?}：{detail}", out.status.code()));
     }
     Ok(String::from_utf8_lossy(&out.stdout).to_string())
 }

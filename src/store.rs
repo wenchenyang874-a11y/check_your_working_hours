@@ -10,14 +10,18 @@ pub struct Session {
     pub name: String,
 }
 
-/// %LOCALAPPDATA%\工时工具
+/// 正式版使用 `%LOCALAPPDATA%\工时工具`，调试版使用独立的 `工时工具-debug`。
 pub fn home() -> PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
         .map(PathBuf::from)
         .unwrap_or_else(std::env::temp_dir);
-    let dir = base.join("工时工具");
+    let dir = data_home(&base, cfg!(debug_assertions));
     let _ = std::fs::create_dir_all(dir.join("data"));
     dir
+}
+
+fn data_home(base: &Path, debug: bool) -> PathBuf {
+    base.join(if debug { "工时工具-debug" } else { "工时工具" })
 }
 
 pub fn log(home: &Path, msg: &str) {
@@ -152,4 +156,17 @@ pub fn log_tail(home: &Path, n: usize) -> Vec<String> {
     let all: Vec<&str> = text.lines().collect();
     let start = all.len().saturating_sub(n);
     all[start..].iter().map(|s| s.to_string()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 调试版与正式版使用不同数据目录() {
+        let base = Path::new("base");
+        assert_eq!(data_home(base, true), base.join("工时工具-debug"));
+        assert_eq!(data_home(base, false), base.join("工时工具"));
+        assert_ne!(data_home(base, true), data_home(base, false));
+    }
 }

@@ -752,6 +752,8 @@ fn main() -> Result<(), slint::PlatformError> {
                             Err(e) => {
                                 win.set_login_msg(format!("登录失败：{e}").into());
                                 win.set_login_msg_error(true);
+                                // 网络失败也换一张，避免继续用可能已过期的验证码
+                                request_captcha(&win);
                             }
                         }
                     }
@@ -804,9 +806,44 @@ fn main() -> Result<(), slint::PlatformError> {
         });
     }
 
+    // ---------- 验证码自动刷新：面板可见时按有效期换图 ----------
+    {
+        window.on_login_visibility_changed(|visible| {
+            LOGIN_VISIBLE.store(visible, std::sync::atomic::Ordering::Relaxed);
+        });
+    }
+    {
+        let w = window.as_weak();
+        let s = state.clone();
+        std::thread::spawn(move || loop {
+            std::thread::sleep(std::time::Duration::from_secs(15));
+            if !LOGIN_VISIBLE.load(std::sync::atomic::Ordering::Relaxed) {
+                continue;
+            }
+            let elapsed = unix_secs().saturating_sub(CAPTCHA_AT.load(std::sync::atomic::Ordering::Relaxed));
+            if elapsed < CAPTCHA_REFRESH_SECS {
+                continue;
+            }
+            let s2 = s.clone();
+            let w2 = w.clone();
+            let _ = slint::invoke_from_event_loop(move || {
+                let Some(win) = w2.upgrade() else { return };
+                // 换图同时清空已输入的验证码，避免拿旧字母配新图
+                {
+                    if let Ok(mut st) = s2.lock() {
+                        st.login_code.clear();
+                        st.login_code_caret = 0;
+                    }
+                }
+                win.set_login_code_value("".into());
+                refresh_login_display(&win, &s2);
+                request_captcha(&win);
+            });
+        });
+    }
+
     // ---------- 输入法：登录框切英文 ----------
     // Slint 内部在获得焦点时也会初始化输入法，单次调用会被覆盖，这里连打几次
-
 
 
 
@@ -1058,13 +1095,22 @@ fn main() -> Result<(), slint::PlatformError> {
             let mut out = String::new();
             let mut has_dot = false;
             for c in raw.chars() {
+                // 中文输入法常把符号/数字转成全角，这里统一折成半角再校验
+                let c = match c {
+                    '－' => '-',
+                    '＋' => '+',
+                    '．' => '.',
+                    '０'..='９' => char::from_u32(c as u32 - '０' as u32 + '0' as u32).unwrap_or(c),
+                    _ => c,
+                };
                 match c {
                     '0'..='9' => out.push(c),
                     '.' if !has_dot => {
                         has_dot = true;
                         out.push(c);
                     }
-                    '-' if out.is_empty() => out.push(c),
+                    // 工资天数修正允许带正负号，符号只能出现在开头
+                    '-' | '+' if out.is_empty() => out.push(c),
                     _ => {}
                 }
                 if out.chars().count() >= 8 {
@@ -1669,8 +1715,25 @@ fn refresh_account(win: &AppWindow, state: &Shared) {
     }
 }
 
+/// 验证码大约 2 分钟过期；自动刷新留出余量取 90 秒。
+const CAPTCHA_REFRESH_SECS: u64 = 90;
+
+/// 最近一次取验证码的时间（unix 秒）。
+static CAPTCHA_AT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// 登录面板是否可见，只有可见时才自动刷新。
+static LOGIN_VISIBLE: std::sync::atomic::AtomicBool =
+    std::sync::atomic::AtomicBool::new(false);
+
+fn unix_secs() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
+}
+
 /// 取验证码并在界面显示
 fn request_captcha(win: &AppWindow) {
+    CAPTCHA_AT.store(unix_secs(), std::sync::atomic::Ordering::Relaxed);
     let w = win.as_weak();
     std::thread::spawn(move || {
         let result = api::new_captcha();
@@ -1678,10 +1741,16 @@ fn request_captcha(win: &AppWindow) {
             if let Some(win) = w.upgrade() {
                 match result {
                     Ok(c) => {
-                        // 写到临时文件再让 slint 解码，避免自己实现 JPEG 解码
-                        let path = std::env::temp_dir().join("gongshi-captcha.jpg");
+                        // 每个进程使用独立文件，避免调试版、正式版或多实例互相覆盖验证码。
+                        let flavor = if cfg!(debug_assertions) { "debug" } else { "release" };
+                        let path = std::env::temp_dir().join(format!(
+                            "gongshi-captcha-{flavor}-{}.jpg",
+                            std::process::id()
+                        ));
                         if std::fs::write(&path, &c.image_bytes).is_ok() {
-                            if let Ok(img) = Image::load_from_path(&path) {
+                            let loaded = Image::load_from_path(&path);
+                            let _ = std::fs::remove_file(&path);
+                            if let Ok(img) = loaded {
                                 win.set_captcha_image(img);
                             }
                         }
